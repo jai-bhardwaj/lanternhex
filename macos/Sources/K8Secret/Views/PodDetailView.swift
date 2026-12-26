@@ -360,17 +360,10 @@ struct PodDetailView: View {
     /// all in the app's own controls. Native pickers and bordered buttons wore
     /// system chrome in the middle of a canvas that has none.
     private func logsHeader(_ pod: K8sPod) -> some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 8) { logsControls(pod) }
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 8) { logsPickers(pod) }
-                HStack(spacing: 8) { logsFilter; Spacer(minLength: 4); logsActions(pod) }
-            }
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 8) { logsPickers(pod) }
-                logsFilter
-                HStack(spacing: 8) { logsActions(pod) }
-            }
+        LogHeaderLayout {
+            HStack(spacing: 8) { logsPickers(pod) }
+            logsFilter
+            HStack(spacing: 8) { logsActions(pod) }
         }
     }
 
@@ -379,14 +372,6 @@ struct PodDetailView: View {
         case last200 = "last 200", last1000 = "last 1000", since5m = "since 5m", since1h = "since 1h"
         var tail: Int { self == .last1000 ? 1000 : 200 }
         var since: Int? { self == .since5m ? 300 : (self == .since1h ? 3600 : nil) }
-    }
-
-    @ViewBuilder
-    private func logsControls(_ pod: K8sPod) -> some View {
-        logsPickers(pod)
-        logsFilter
-        Spacer(minLength: 4)
-        logsActions(pod)
     }
 
     @ViewBuilder
@@ -415,7 +400,6 @@ struct PodDetailView: View {
         .background(Theme.inset, in: RoundedRectangle(cornerRadius: 6))
         .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.line, lineWidth: 1))
         .rowPart("log filter")
-        .frame(minWidth: 100, idealWidth: 140, maxWidth: 220)
     }
 
     @ViewBuilder
@@ -604,5 +588,61 @@ enum LogLine {
               head.contains(":") || head.contains("-") else { return ("", line, failure) }
         let rest = line.index(after: space)
         return (String(line[..<rest]), String(line[rest...]), failure)
+    }
+}
+
+/// The Logs tab's pickers, filter and actions on one, two or three lines.
+///
+/// One copy of each, moved about. `ViewThatFits` built the native menus,
+/// switch and text field once for every form and measured all of them at each
+/// step of a resize, and the field lost its cursor when the form changed.
+struct LogHeaderLayout: Layout {
+    static let gap: CGFloat = 8
+    /// Below this the filter gets a line with more room.
+    static let filterLeast: CGFloat = 140
+    static let filterMost: CGFloat = 220
+
+    static func lines(width: CGFloat, pickers: CGFloat, actions: CGFloat) -> Int {
+        if width >= pickers + filterLeast + actions + 3 * gap { return 1 }
+        return width >= filterLeast + actions + 2 * gap ? 2 : 3
+    }
+
+    private func frames(_ width: CGFloat, _ parts: Subviews) -> [CGRect] {
+        let pickers = parts[0].sizeThatFits(.unspecified), actions = parts[2].sizeThatFits(.unspecified)
+        let filterHeight = parts[1].sizeThatFits(ProposedViewSize(width: Self.filterLeast, height: nil)).height
+        func row(_ y: CGFloat, _ height: CGFloat, _ x: CGFloat, _ size: CGSize) -> CGRect {
+            CGRect(x: x, y: y + (height - size.height) / 2, width: max(0, size.width), height: size.height)
+        }
+        func filter(_ room: CGFloat) -> CGSize { CGSize(width: min(Self.filterMost, max(0, room)), height: filterHeight) }
+        let right = max(0, width - actions.width)
+        switch Self.lines(width: width, pickers: pickers.width, actions: actions.width) {
+        case 1:
+            let height = max(pickers.height, filterHeight, actions.height)
+            let x = pickers.width + Self.gap
+            return [row(0, height, 0, pickers), row(0, height, x, filter(right - Self.gap - x)), row(0, height, right, actions)]
+        case 2:
+            let y = pickers.height + Self.gap, height = max(filterHeight, actions.height)
+            return [row(0, pickers.height, 0, pickers), row(y, height, 0, filter(right - Self.gap)), row(y, height, right, actions)]
+        default:
+            let y = pickers.height + Self.gap
+            return [row(0, pickers.height, 0, pickers), row(y, filterHeight, 0, filter(width)),
+                    row(y + filterHeight + Self.gap, actions.height, 0, actions)]
+        }
+    }
+
+    private func full(_ proposal: ProposedViewSize) -> CGFloat {
+        guard let width = proposal.width, width.isFinite else { return 600 }
+        return max(0, width)
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = full(proposal)
+        return CGSize(width: width, height: frames(width, subviews).map(\.maxY).max() ?? 0)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        for (part, frame) in zip(subviews, frames(bounds.width, subviews)) {
+            part.place(at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY), proposal: ProposedViewSize(frame.size))
+        }
     }
 }
