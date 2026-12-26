@@ -583,6 +583,10 @@ struct ContentView: View {
             Text("Reaching \(state.context.isEmpty ? "your cluster" : state.context)")
                 .font(.system(size: 18, weight: .light))
                 .foregroundStyle(Theme.text2)
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .tip(state.context)
+                .padding(.horizontal, DetailMetrics.edge)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }

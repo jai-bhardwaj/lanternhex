@@ -471,4 +471,38 @@ final class PanelTests: XCTestCase {
             }
         }
     }
+
+    // MARK: - Start screens
+
+    func testTheStartScreenKeepsALongClusterOnOneLineInsideTheWindow() async throws {
+        for size in Self.sizes {
+            for context in ["", "lab", Self.longCluster + "-with-a-tail-that-never-ends-in-any-window-of-this-size-at-all"] {
+                let parts = try await measure(BootView(context: context, phase: 1), AppState(), size, until: "reaching")
+                let line = try XCTUnwrap(parts["reaching"]).frame
+                XCTAssertGreaterThanOrEqual(line.minX, 23.4, "\(size) \(context)")
+                XCTAssertLessThanOrEqual(line.maxX, size.width - 23.4, "\(size) \(context)")
+                XCTAssertLessThan(line.height, 40, "\(size) \(context): one line")
+            }
+        }
+    }
+
+    func testWhatsNewSaysHowLongTheTourTakesOnOneLine() async throws {
+        let parts = try await measure(WhatsNewView { _ in }, AppState(), CGSize(width: 660, height: 572), until: "tour length")
+        let text = try XCTUnwrap(parts["tour length"])
+        XCTAssertLessThan(text.frame.height, 18)
+        XCTAssertEqual(text.frame.width, text.whole.width, accuracy: 0.6)
+    }
+
+    func testEveryClusterCardHasOneHeight() async throws {
+        var heights: Set<CGFloat> = []
+        for (name, server, current) in [("lab", "127.0.0.1:1", false), (Self.longCluster, "ABCDEF0123456789.gr7.eu-west-1.eks.example", true), ("bare", "", false)] {
+            let row = ContextCardRow(card: .init(id: name, server: server, tint: .ocean), isCurrent: current) {}
+            let parts = try await measure(row, AppState(), CGSize(width: 424, height: 120), until: "card ")
+            heights.insert(try XCTUnwrap(parts["card \(name)"]).frame.height.rounded())
+            let label = try XCTUnwrap(parts["cluster \(name)"]).frame
+            XCTAssertLessThan(label.height, 20, name)
+            XCTAssertLessThanOrEqual(label.maxX, 424 - 14, name)
+        }
+        XCTAssertEqual(heights.count, 1, "\(heights)")
+    }
 }

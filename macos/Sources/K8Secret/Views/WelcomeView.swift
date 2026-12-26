@@ -199,7 +199,9 @@ struct WhatsNewView: View {
                 Text("Takes about a minute")
                     .font(.system(size: 11.5))
                     .foregroundStyle(Theme.text3)
-                Spacer()
+                    .fixedSize()
+                    .rowPart("tour length")
+                Spacer(minLength: 0)
                 Button("Skip the tour") { onDone(false) }
                     .buttonStyle(Theme.SoftPill())
                 Button("Show me around") { onDone(true) }

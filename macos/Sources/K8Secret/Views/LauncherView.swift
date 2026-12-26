@@ -197,7 +197,7 @@ struct LauncherView: View {
     }
 }
 
-private struct ContextCardRow: View {
+struct ContextCardRow: View {
     let card: LauncherView.ContextCard
     let isCurrent: Bool
     var isHighlighted = false
@@ -220,14 +220,16 @@ private struct ContextCardRow: View {
                     .shadow(color: card.tint.color.opacity(0.7), radius: lit ? 7 : 4)
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 8) {
-                        Text(verbatim: ResourceNameText.wrappable(card.id))
+                        Text(verbatim: card.id)
                             .font(.system(size: 13.5, weight: .semibold))
                             .foregroundStyle(Theme.text)
-                            .resourceName(card.id)
+                            .resourceName(card.id, lines: 1)
+                            .rowPart("cluster \(card.id)")
                         if isCurrent {
                             Text("current")
                                 .font(.system(size: 10.5, weight: .semibold))
                                 .foregroundStyle(Theme.text2)
+                                .fixedSize()
                                 .padding(.horizontal, 6)
                                 .padding(.vertical, 1.5)
                                 .background(Theme.raised, in: Capsule())
@@ -242,7 +244,9 @@ private struct ContextCardRow: View {
                             .truncationMode(.middle)
                     }
                 }
-                Spacer()
+                // Every card has the height of one with an address.
+                .frame(minHeight: 32)
+                Spacer(minLength: 0)
                 Image(systemName: "arrow.right")
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(Theme.text3)
@@ -258,6 +262,7 @@ private struct ContextCardRow: View {
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
                     .strokeBorder(lit ? Theme.lineStrong : Theme.line, lineWidth: 1)
             }
+            .background { Color.clear.rowPart("card \(card.id)") }
             .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
         .buttonStyle(.plain)

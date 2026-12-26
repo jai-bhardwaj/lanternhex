@@ -50,6 +50,8 @@ struct BootView: View {
                     .foregroundStyle(Theme.text)
                     .lineLimit(1)
                     .truncationMode(.middle)
+                    .rowPart("reaching")
+                    .padding(.horizontal, DetailMetrics.edge)
 
                 VStack(alignment: .leading, spacing: 7) {
                     ForEach(Array(Self.steps.enumerated()), id: \.offset) { i, title in
