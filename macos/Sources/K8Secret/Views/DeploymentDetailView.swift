@@ -411,6 +411,10 @@ struct DeploymentDetailView: View {
         }
     }
 
+    /// The column of the "Open" buttons, with room for one. The heading keeps
+    /// the same width free, so READY and RESTARTS stand over their numbers.
+    private static let openWidth: CGFloat = 64
+
     /// The prototype's PODS table: this deployment's pods with a jump link.
     @ViewBuilder
     private func podsSection(_ dep: K8sDeployment) -> some View {
@@ -424,9 +428,9 @@ struct DeploymentDetailView: View {
                     .padding(.bottom, 4)
                 HStack(spacing: 12) {
                     Text("NAME").frame(maxWidth: .infinity, alignment: .leading)
-                    Text("READY").frame(width: 54, alignment: .leading)
-                    Text("RESTARTS").frame(width: 72, alignment: .leading)
-                    Spacer().frame(width: 56)
+                    Text("READY").rowPart("pods READY").frame(width: 54, alignment: .leading)
+                    Text("RESTARTS").rowPart("pods RESTARTS").frame(width: 72, alignment: .leading)
+                    Color.clear.frame(width: Self.openWidth, height: 1)
                 }
                 .font(.system(size: 10.5, weight: .semibold))
                 .kerning(0.5)
@@ -441,10 +445,12 @@ struct DeploymentDetailView: View {
                         Text(pod.ready)
                             .font(.system(size: 12, design: .monospaced))
                             .foregroundStyle(Theme.text2)
+                            .rowPart("pods ready \(pod.name)")
                             .frame(width: 54, alignment: .leading)
                         Text("\(pod.restarts)")
                             .font(.system(size: 12, design: .monospaced))
                             .foregroundStyle(pod.restarts > 5 ? Theme.bad : Theme.text2)
+                            .rowPart("pods restarts \(pod.name)")
                             .frame(width: 72, alignment: .leading)
                         Button("Open") {
                             Task {
@@ -454,6 +460,9 @@ struct DeploymentDetailView: View {
                             }
                         }
                         .buttonStyle(Theme.SoftPill())
+                        .fixedSize()
+                        .rowPart("pods open \(pod.name)")
+                        .frame(width: Self.openWidth, alignment: .trailing)
                     }
                     .padding(.vertical, 3)
                 }

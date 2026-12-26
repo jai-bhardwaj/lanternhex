@@ -183,6 +183,30 @@ final class DetailPaneTests: XCTestCase {
         }
     }
 
+    func testReadyAndRestartsStandOverTheirNumbers() async throws {
+        for width in Self.widths {
+            let (state, view) = try await pane(.deployments, name: "web", namespace: "shop")
+            let dep = try XCTUnwrap(state.selectedDeployment)
+            state.deployments = [dep]
+            state.pods = ["web-7d9f8b6c5d-x2k9p", "web-7d9f8b6c5d-" + String(repeating: "long-", count: 8) + "x"].enumerated().map { i, name in
+                K8sPod(id: "shop/\(name)", name: name, namespace: "shop", phase: "Running", readyCount: 1, totalCount: 1,
+                       restarts: i * 12345, nodeName: "", podIP: "", hostIP: "", createdAt: .now, labels: ["app": "web"],
+                       containers: [], ownerKind: "ReplicaSet", ownerName: "web-7d9f8b6c5d")
+            }
+            XCTAssertEqual(state.pods(of: dep).count, 2)
+            let parts = try await show(view, state, width: width, until: "pods READY")
+            for pod in state.pods {
+                for (heading, number) in [("pods READY", "pods ready"), ("pods RESTARTS", "pods restarts")] {
+                    XCTAssertEqual(try XCTUnwrap(parts["\(number) \(pod.name)"]).frame.minX, try XCTUnwrap(parts[heading]).frame.minX,
+                                   accuracy: 0.6, "\(width): \(heading)")
+                }
+                let open = try XCTUnwrap(parts["pods open \(pod.name)"]).frame
+                XCTAssertEqual(open.maxX, width - DetailMetrics.edge, accuracy: 0.6, "\(width)")
+                XCTAssertGreaterThanOrEqual(open.minX, try XCTUnwrap(parts["pods restarts \(pod.name)"]).frame.maxX, "\(width)")
+            }
+        }
+    }
+
     private func checkCards(_ parts: [String: RowPartMeter.Reading], from left: CGFloat, to right: CGFloat, _ place: String) throws {
         // A cron job's schedule has a row of its own, above the grid.
         if let schedule = parts["card Schedule"]?.frame {
