@@ -593,6 +593,47 @@ struct ProgressRing: View {
     }
 }
 
+/// A name and its sentence on one line while both are whole, otherwise the
+/// sentence below the name. One copy of each, moved about: `ViewThatFits`
+/// measured both forms, and resizing a window with a banner took twice as long.
+struct NameAndSentence: Layout {
+    var gap: CGFloat = 8
+    var lineGap: CGFloat = 2
+
+    private func onOneLine(_ whole: [CGSize], width: CGFloat) -> Bool {
+        whole.map(\.width).reduce(0, +) + gap <= width + 0.5
+    }
+
+    /// Both sizes and whether they share a line.
+    private func arrange(_ subviews: Subviews, width: CGFloat) -> (sizes: [CGSize], oneLine: Bool) {
+        let whole = subviews.map { $0.sizeThatFits(.unspecified) }
+        if onOneLine(whole, width: width) { return (whole, true) }
+        let offered = ProposedViewSize(width: max(0, width), height: nil)
+        return (subviews.map { $0.sizeThatFits(offered) }, false)
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard subviews.count == 2 else { return .zero }
+        let (sizes, oneLine) = arrange(subviews, width: proposal.width ?? .infinity)
+        return oneLine
+            ? CGSize(width: sizes[0].width + gap + sizes[1].width, height: max(sizes[0].height, sizes[1].height))
+            : CGSize(width: max(sizes[0].width, sizes[1].width), height: sizes[0].height + lineGap + sizes[1].height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard subviews.count == 2 else { return }
+        // The width that was offered, not the one taken: the sentence is often
+        // narrower than its room, and would be broken anew.
+        let (sizes, oneLine) = arrange(subviews, width: proposal.width ?? bounds.width)
+        let second = oneLine
+            ? CGPoint(x: bounds.minX + sizes[0].width + gap, y: bounds.midY - sizes[1].height / 2)
+            : CGPoint(x: bounds.minX, y: bounds.minY + sizes[0].height + lineGap)
+        subviews[0].place(at: CGPoint(x: bounds.minX, y: oneLine ? bounds.midY - sizes[0].height / 2 : bounds.minY),
+                          proposal: ProposedViewSize(sizes[0]))
+        subviews[1].place(at: second, proposal: ProposedViewSize(sizes[1]))
+    }
+}
+
 /// "**api** rolling out — 197 of 300 replicas ready … 62%", to the prototype's
 /// `.banner` spec: accent ring, accent border, accent-soft fill.
 struct RolloutBanner: View {
@@ -643,16 +684,9 @@ struct RolloutBanner: View {
 
             // Beside each other when both are whole; otherwise the sentence has
             // its own lines. Only the name is ever cut.
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 8) {
-                    nameText
-                    sentenceText
-                }
-                .fixedSize()
-                VStack(alignment: .leading, spacing: 2) {
-                    nameText
-                    sentenceText.fixedSize(horizontal: false, vertical: true)
-                }
+            NameAndSentence {
+                nameText
+                sentenceText
             }
             .font(.system(size: 12.5))
             .foregroundStyle(Theme.text)

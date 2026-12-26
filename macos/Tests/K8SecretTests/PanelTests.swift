@@ -412,14 +412,15 @@ final class PanelTests: XCTestCase {
 
     /// A layout that answers with an infinite or impossible size stops the app.
     func testNoLayoutOfOursAnswersWithAnImpossibleSize() {
-        func sizes<L: Layout>(_ layout: L, _ name: String) {
-            let view = NSHostingView(rootView: layout { ForEach(0..<3, id: \.self) { Text("part \($0)") } })
+        func sizes<L: Layout>(_ layout: L, _ name: String, parts: Int = 3) {
+            let view = NSHostingView(rootView: layout { ForEach(0..<parts, id: \.self) { Text("part \($0)") } })
             for width in [0, 1, 40, 5000, 1e9, CGFloat.greatestFiniteMagnitude] as [CGFloat] {
                 view.frame = CGRect(x: 0, y: 0, width: min(width, 20000), height: 100)
                 view.layoutSubtreeIfNeeded()
             }
             let fit = view.fittingSize
             XCTAssertTrue(fit.width.isFinite && fit.height.isFinite && fit.width >= 0 && fit.width < 5000, "\(name): \(fit)")
+            XCTAssertGreaterThan(fit.height, 0, "\(name) measured nothing")
         }
         sizes(FlowLayout(), "FlowLayout")
         sizes(FlowLine(), "FlowLine")
@@ -427,6 +428,7 @@ final class PanelTests: XCTestCase {
         sizes(PathColumns(), "PathColumns")
         sizes(StatGrid(), "StatGrid")
         sizes(LogHeaderLayout(), "LogHeaderLayout")
+        sizes(NameAndSentence(), "NameAndSentence", parts: 2)
         XCTAssertEqual([800, 500, 300, 0, .nan, -5, .infinity].map { LogHeaderLayout.lines(width: $0, pickers: 200, actions: 260) }, [1, 2, 3, 3, 3, 3, 1])
         // More ready than wanted, while a deployment scales down, or nonsense.
         for (ready, total, share) in [(5, 3, 1), (0, 0, 0), (3, 0, 0), (-1, 3, 0), (1, 2, 0.5), (3, -2, 0)] as [(Int, Int, Double)] {
