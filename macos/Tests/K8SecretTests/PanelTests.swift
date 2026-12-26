@@ -542,6 +542,8 @@ final class PanelTests: XCTestCase {
         sizes(StatGrid(), "StatGrid")
         sizes(LogHeaderLayout(), "LogHeaderLayout")
         sizes(NameAndSentence(), "NameAndSentence", parts: 2)
+        sizes(NameAndButtons(), "NameAndButtons", parts: 2)
+        sizes(NameAndButtons(hasButtons: false), "NameAndButtons without buttons", parts: 2)
         XCTAssertEqual([800, 500, 300, 0, .nan, -5, .infinity].map { LogHeaderLayout.lines(width: $0, pickers: 200, actions: 260) }, [1, 2, 3, 3, 3, 3, 1])
         // More ready than wanted, while a deployment scales down, or nonsense.
         for (ready, total, share) in [(5, 3, 1), (0, 0, 0), (3, 0, 0), (-1, 3, 0), (1, 2, 0.5), (3, -2, 0)] as [(Int, Int, Double)] {

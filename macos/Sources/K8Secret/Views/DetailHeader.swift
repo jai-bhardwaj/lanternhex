@@ -20,16 +20,9 @@ struct DetailHeader<Status: View, Actions: View>: View {
         VStack(alignment: .leading, spacing: 8) {
             DetailBreadcrumb(type: type, namespace: namespace)
                 .rowPart("path")
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 16) {
-                    info.fixedSize()
-                    Spacer(minLength: 12)
-                    buttons.fixedSize()
-                }
-                VStack(alignment: .leading, spacing: 10) {
-                    info
-                    if Actions.self != EmptyView.self { buttons }
-                }
+            NameAndButtons(hasButtons: Actions.self != EmptyView.self) {
+                info
+                buttons
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -53,6 +46,47 @@ struct DetailHeader<Status: View, Actions: View>: View {
     private var buttons: some View {
         FlowLine(spacing: 8) { actions }
             .rowPart("buttons")
+    }
+}
+
+/// The name with its status, and the buttons at the right while both fit, else
+/// below. One copy of each: `ViewThatFits` kept two of everything, and laying
+/// out both made resizing the window three times as slow.
+struct NameAndButtons: Layout {
+    /// A pane without buttons has no second line.
+    var hasButtons = true
+    static let gap: CGFloat = 44
+    static let lineSpacing: CGFloat = 10
+
+    /// Where name and buttons go: both sizes, and whether they share a line.
+    private func parts(_ width: CGFloat?, _ subviews: Subviews) -> (info: CGSize, buttons: CGSize, beside: Bool) {
+        let info = subviews[0].sizeThatFits(.unspecified), buttons = subviews[1].sizeThatFits(.unspecified)
+        guard let width, width.isFinite, info.width + Self.gap + buttons.width > width else { return (info, buttons, true) }
+        let line = ProposedViewSize(width: max(0, width), height: nil)
+        return (subviews[0].sizeThatFits(line), subviews[1].sizeThatFits(line), false)
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let p = parts(proposal.width, subviews)
+        if p.beside {
+            let least = p.info.width + Self.gap + p.buttons.width
+            let width = proposal.width.flatMap { $0.isFinite ? $0 : nil } ?? least
+            return CGSize(width: max(least, width), height: max(p.info.height, p.buttons.height))
+        }
+        return CGSize(width: max(p.info.width, p.buttons.width),
+                      height: p.info.height + (hasButtons ? Self.lineSpacing + p.buttons.height : 0))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let p = parts(proposal.width ?? bounds.width, subviews)
+        if p.beside {
+            subviews[0].place(at: CGPoint(x: bounds.minX, y: bounds.midY), anchor: .leading, proposal: ProposedViewSize(p.info))
+            subviews[1].place(at: CGPoint(x: bounds.maxX, y: bounds.midY), anchor: .trailing, proposal: ProposedViewSize(p.buttons))
+        } else {
+            let line = ProposedViewSize(width: proposal.width ?? bounds.width, height: nil)
+            subviews[0].place(at: bounds.origin, anchor: .topLeading, proposal: line)
+            subviews[1].place(at: CGPoint(x: bounds.minX, y: bounds.minY + p.info.height + Self.lineSpacing), anchor: .topLeading, proposal: line)
+        }
     }
 }
 
