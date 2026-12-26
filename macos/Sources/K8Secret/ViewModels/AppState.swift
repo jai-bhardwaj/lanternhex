@@ -444,6 +444,33 @@ final class AppState {
     }
     var watchTimes = WatchTimes()
     private var reloadTask: Task<Void, Never>?
+    private var watchTask: Task<Void, Never>?
+    private var pollsStopped = false
+
+    /// May be called again while the window is open.
+    func windowShown() {
+        guard watchTask == nil else { return }
+        watchTask = Task { [weak self] in await self?.watchCluster() }
+        guard pollsStopped else { return }
+        pollsStopped = false
+        if connectionState == .connected, !clusterUnreachable {
+            reloadTask = Task { [weak self] in await self?.reloadAfterOutage() }
+        }
+    }
+
+    /// SwiftUI keeps the state of a closed window, and the polls and the pod
+    /// watch would go on asking a cluster nobody looks at.
+    func windowClosed() {
+        watchTask?.cancel()
+        watchTask = nil
+        pollsStopped = true
+        reloadTask?.cancel()
+        stopDestinationPolling()
+        stopDetailPolling()
+        stopRolloutPolling()
+        stopMetricsPolling()
+        clusterMetricsPollTask?.cancel()
+    }
 
     /// Runs as long as the window is open and tells whether its cluster answers.
     ///

@@ -15,7 +15,10 @@ final class FakeCluster: @unchecked Sendable {
         case late(Double, [String: Any])
     }
 
-    struct Request { let method: String; let path: String; let authorization: String?; let at = Date() }
+    struct Request {
+        let method: String, path: String, authorization: String?, watching: Bool
+        let at = Date()
+    }
 
     private var listener: NWListener!
     private let port: NWEndpoint.Port
@@ -77,8 +80,14 @@ final class FakeCluster: @unchecked Sendable {
     var paths: [String] { requests.map(\.path) }
     var writes: [Request] { requests.filter { $0.method != "GET" } }
 
+    /// Returns once nothing is accepted any more.
     func stop() {
-        listener.cancel()
+        if case .cancelled = listener.state {} else {
+            let gone = DispatchSemaphore(value: 0)
+            listener.stateUpdateHandler = { if case .cancelled = $0 { gone.signal() } }
+            listener.cancel()
+            _ = gone.wait(timeout: .now() + 5)
+        }
         queue.sync { open.forEach { $0.cancel() }; open = []; held = []; frozen = false }
     }
 
@@ -97,7 +106,8 @@ final class FakeCluster: @unchecked Sendable {
                     buffer = Data(buffer[end.upperBound...].dropFirst(length))
                     let words = lines[0].split(separator: " ").map(String.init)
                     let path = words[1].components(separatedBy: "?")[0]
-                    self.seen.append(Request(method: words[0], path: path, authorization: header("authorization")))
+                    self.seen.append(Request(method: words[0], path: path, authorization: header("authorization"),
+                                             watching: words[1].contains("watch=true")))
                     let watching = words[1].contains("watch=true")
                     let answer = { [weak self] in
                         guard let self else { return }

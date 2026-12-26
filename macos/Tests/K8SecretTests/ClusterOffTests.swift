@@ -6,11 +6,11 @@ import XCTest
 /// cluster was off. Each test has a server of its own on 127.0.0.1.
 @MainActor
 final class ClusterOffTests: FakeClusterTestCase {
-    private var watching: [Task<Void, Never>] = []
+    private var windows: [AppState] = []
 
     override func tearDown() async throws {
-        watching.forEach { $0.cancel() }
-        watching = []
+        windows.forEach { $0.windowClosed() }
+        windows = []
         try await super.tearDown()
     }
 
@@ -19,17 +19,10 @@ final class ClusterOffTests: FakeClusterTestCase {
         let state = AppState(initialContext: context)
         state.watchTimes = .init(tick: .milliseconds(20), quiet: quiet, probe: 0.4, secondLook: .milliseconds(50),
                                  firstPause: .milliseconds(100), lastPause: .milliseconds(400))
-        watching.append(Task { await state.watchCluster() })
+        windows.append(state)
+        state.windowShown()
         await state.connect()
         return state
-    }
-
-    private func close(_ states: AppState...) {
-        for state in states {
-            state.stopMetricsPolling()
-            state.stopDestinationPolling()
-            state.stopDetailPolling()
-        }
     }
 
     /// True if it never holds during the time given.
@@ -56,6 +49,10 @@ final class ClusterOffTests: FakeClusterTestCase {
             }
             return FakeCluster.openCluster(method, path)
         }
+    }
+
+    private func podWatches(_ cluster: FakeCluster, since: Date) -> Int {
+        cluster.requests.filter { $0.at >= since && $0.watching }.count
     }
 
     private func assertOff(_ state: AppState, line: UInt = #line) {
@@ -95,10 +92,10 @@ final class ClusterOffTests: FakeClusterTestCase {
         try await eventually("reachable, without a click") { !state.clusterUnreachable }
         try await eventually("a fresh list") { state.pods.map(\.name) == ["second"] }
         try await eventually("fresh lists behind the other screens") { state.secrets.map(\.name) == ["new"] }
-        try await eventually("a new watch") { cluster.requests.count > 0 && state.liveUpdatesProblem == nil }
+        let back = Date()
+        try await eventually("a new watch") { self.podWatches(cluster, since: back.addingTimeInterval(-2)) > 0 }
         assertOn(state)
         XCTAssertNil(state.toastMessage, "nobody asked, so nothing pops up")
-        close(state)
     }
 
     func testAFailedRefreshSaysIt() async throws {
@@ -117,7 +114,6 @@ final class ClusterOffTests: FakeClusterTestCase {
         try cluster.start()
         await state.refreshCurrentDestination()
         try await eventually("reachable", within: 2) { !state.clusterUnreachable }
-        close(state)
     }
 
     func testABrokenWatchThatCannotBeMadeAgainSaysIt() async throws {
@@ -130,7 +126,6 @@ final class ClusterOffTests: FakeClusterTestCase {
         cluster.stop()
         try await eventually("not reachable", within: 12) { state.clusterUnreachable }
         assertOff(state)
-        close(state)
     }
 
     /// An account for one namespace reads nothing every 15 seconds, so nothing
@@ -147,7 +142,6 @@ final class ClusterOffTests: FakeClusterTestCase {
         try await eventually("not reachable") { state.clusterUnreachable }
         try cluster.start()
         try await eventually("reachable") { !state.clusterUnreachable }
-        close(state)
     }
 
     // MARK: - A server that goes silent, like a paused virtual machine
@@ -171,7 +165,6 @@ final class ClusterOffTests: FakeClusterTestCase {
         try await eventually("reachable") { !state.clusterUnreachable }
         try await eventually("a fresh list") { state.secrets.map(\.name) == ["new"] }
         assertOn(state)
-        close(state)
     }
 
     /// A write may have arrived. It is neither broken off nor sent twice.
@@ -186,7 +179,6 @@ final class ClusterOffTests: FakeClusterTestCase {
         cluster.thaw()
         try await write.value
         XCTAssertEqual(cluster.writes.count, 1)
-        close(state)
     }
 
     // MARK: - Tries are modest, without a login, and end with the window
@@ -209,12 +201,52 @@ final class ClusterOffTests: FakeClusterTestCase {
         XCTAssertGreaterThan(gaps.last!, 0.38, "later ones do not")
         XCTAssertLessThan(gaps.max()!, 0.7, "and there is an upper limit")
 
-        watching.forEach { $0.cancel() }                 // what closing the window does
+        state.windowClosed()
         try await Task.sleep(for: .seconds(1))
         let count = cluster.requests.count
         try await Task.sleep(for: .seconds(2))
         XCTAssertEqual(cluster.requests.count, count)
-        close(state)
+    }
+
+    /// SwiftUI keeps the state of a closed window, and its polls went on.
+    func testAClosedWindowAsksNothingMore() async throws {
+        let cluster = try named(Names())
+        cluster.watchLasts = 0.2
+        try useContexts([("lab", cluster.server, "shop")])
+        let state = await window(quiet: .seconds(600))
+        await state.selectDestination(.resource(.pods))
+        try await eventually("the watch goes on") { self.podWatches(cluster, since: .distantPast) > 2 }
+
+        state.windowClosed()
+        try await Task.sleep(for: .milliseconds(300))
+        let asked = cluster.requests.count
+        try await Task.sleep(for: .seconds(11))   // longer than the 10 s of the metrics poll
+        XCTAssertEqual(cluster.requests.count, asked)
+
+        // Should the same window be shown again, it is live again.
+        let shown = Date()
+        state.windowShown()
+        try await eventually("a new watch") { self.podWatches(cluster, since: shown) > 1 }
+    }
+
+    func testAWindowTellsWhenItClosesAndIsShownAgain() {
+        var said: [String] = []
+        let probe = WindowLife.Probe()
+        (probe.shown, probe.closed) = ({ said.append("shown") }, { said.append("closed") })
+        let window = NSWindow(contentRect: .init(x: 0, y: 0, width: 40, height: 40), styleMask: [.titled, .closable],
+                              backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        window.contentView?.addSubview(probe)
+        XCTAssertEqual(said, ["shown"])
+        window.close()
+        XCTAssertEqual(said, ["shown", "closed"])
+        NotificationCenter.default.post(name: NSWindow.didChangeOcclusionStateNotification, object: window)
+        XCTAssertEqual(said, ["shown", "closed"], "closing also changes what can be seen of it")
+        window.orderFront(nil)
+        NotificationCenter.default.post(name: NSWindow.didBecomeKeyNotification, object: window)
+        XCTAssertEqual(said.dropFirst(2).first, "shown")
+        window.close()
+        XCTAssertEqual(said.last, "closed")
     }
 
     func testTheTimesInTheApp() {
@@ -236,7 +268,6 @@ final class ClusterOffTests: FakeClusterTestCase {
         let quiet = try await never(for: 3) { state.clusterUnreachable || state.liveUpdatesProblem != nil }
         XCTAssertTrue(quiet)
         XCTAssertGreaterThan(cluster.paths.filter { $0.hasSuffix("/pods") }.count, 20, "many watches came and went")
-        close(state)
     }
 
     func testARefusalAMissingKindOrAnExpiredLoginIsAnAnswer() async throws {
@@ -255,7 +286,7 @@ final class ClusterOffTests: FakeClusterTestCase {
             XCTAssertTrue(reached, "\(code)")
             XCTAssertEqual(state.connectionText, "Connected · lab", "\(code)")
             if code == 401 { XCTAssertEqual(state.listFailure(for: .secrets), "not authorised (401)") }
-            close(state)
+            state.windowClosed()
         }
     }
 
@@ -271,7 +302,6 @@ final class ClusterOffTests: FakeClusterTestCase {
         await refresh
         XCTAssertTrue(reached)
         XCTAssertEqual(state.listFailure(for: .secrets), "the API server can't be reached")
-        close(state)
     }
 
     func testACancelledRequestIsNoFailure() async throws {
@@ -287,7 +317,6 @@ final class ClusterOffTests: FakeClusterTestCase {
         _ = await reading.value
         let signs = await state.client.signs(quietAfter: .seconds(600))
         XCTAssertEqual(signs, .answering)
-        close(state)
     }
 
     // MARK: - Each window, and each cluster, for itself
@@ -302,7 +331,6 @@ final class ClusterOffTests: FakeClusterTestCase {
         XCTAssertTrue(unmoved)
         assertOff(first)
         assertOn(second)
-        close(first, second)
     }
 
     func testSwitchingClustersLeavesTheStateBehind() async throws {
@@ -328,7 +356,6 @@ final class ClusterOffTests: FakeClusterTestCase {
         XCTAssertTrue(unmoved)
         two.thaw()
         assertOn(state)
-        close(state)
     }
 
     /// An answer from the old cluster must not call the new one, which is off, reachable.
@@ -347,7 +374,6 @@ final class ClusterOffTests: FakeClusterTestCase {
         let unmoved = try await never(for: 2) { !state.clusterUnreachable }
         XCTAssertTrue(unmoved)
         _ = await late.value
-        close(state)
     }
 
     // MARK: - What else must stay true
@@ -361,7 +387,6 @@ final class ClusterOffTests: FakeClusterTestCase {
         await state.loadOverview()
         XCTAssertNotNil(state.overviewDeploymentsError)
         XCTAssertEqual(state.lastUpdated, stamp)
-        close(state)
     }
 
     func testEventsStayOnScreen() async throws {
@@ -373,6 +398,5 @@ final class ClusterOffTests: FakeClusterTestCase {
         cluster.stop()
         await state.refreshCurrentDestination()
         XCTAssertEqual(state.clusterEvents.count, 1)
-        close(state)
     }
 }
