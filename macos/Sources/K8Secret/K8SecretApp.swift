@@ -234,6 +234,8 @@ struct ClusterWindow: View {
             .focusedSceneValue(\.clusterState, state)
             .navigationTitle(windowTitle)
             .background(WindowConfigurator())
+            // Ends with the window, and its tries with it.
+            .task { await state.watchCluster() }
             .task {
                 // Debug-only (same contract as UITestTour): surface the ⌘N
                 // launcher so it can be screenshot-verified without input.

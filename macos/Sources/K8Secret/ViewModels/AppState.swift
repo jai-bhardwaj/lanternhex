@@ -414,8 +414,114 @@ final class AppState {
 
     /// What the status bar says when updates are not flowing; nil when they are.
     var liveUpdatesProblem: String? {
+        if clusterUnreachable { return "Trying again" }
         if liveUpdatesRefused { return "Not updating" }
         return liveUpdatesInterrupted ? "Live updates reconnecting…" : nil
+    }
+
+    // MARK: Does the cluster answer?
+
+    /// The cluster stopped answering after the window had connected. Set and
+    /// cleared by `watchCluster` alone. What was read stays on screen.
+    private(set) var clusterUnreachable = false
+
+    /// The status bar's first words. They say it without the dot's color.
+    var connectionText: String {
+        guard connectionState == .connected else { return "Not connected" }
+        return "\(clusterUnreachable ? "Not reachable" : "Connected") · \(context)"
+    }
+
+    /// Shorter in tests.
+    struct WatchTimes {
+        var tick = Duration.seconds(1)
+        /// Ask, when nothing has asked for this long. Most windows read something
+        /// every 15 seconds anyway.
+        var quiet = Duration.seconds(20)
+        var probe: TimeInterval = 10
+        var secondLook = Duration.seconds(2)
+        /// The pause between tries doubles from the first to the last.
+        var firstPause = Duration.seconds(2), lastPause = Duration.seconds(30)
+    }
+    var watchTimes = WatchTimes()
+    private var reloadTask: Task<Void, Never>?
+
+    /// Runs as long as the window is open and tells whether its cluster answers.
+    ///
+    /// Requests only leave notes in the client, and nothing here follows from one
+    /// of them alone: a watch that ends, a refusal or one slow list is no outage.
+    /// The cluster is unreachable when a request failed after all its tries and a
+    /// short question right after it got no answer either; or when it was silent
+    /// and two questions got none.
+    func watchCluster() async {
+        var since = ContinuousClock.now, nextTry = since, pause = watchTimes.firstPause
+        while !Task.isCancelled {
+            try? await Task.sleep(for: watchTimes.tick)
+            guard !Task.isCancelled else { return }
+            guard connectionState == .connected else { continue }
+            let attempt = connectAttempt
+
+            if clusterUnreachable {
+                var back = await client.hasAnswered(since: since)     // a refresh got through
+                if !back {
+                    guard .now >= nextTry else { continue }
+                    back = (try? await client.probe(fresh: true, timeout: watchTimes.probe)) == .answered
+                }
+                guard !Task.isCancelled, attempt == connectAttempt, clusterUnreachable else { continue }
+                if back {
+                    clusterUnreachable = false
+                    reloadTask?.cancel()
+                    reloadTask = Task { [weak self] in await self?.reloadAfterOutage() }
+                } else {
+                    pause = min(pause * 2, watchTimes.lastPause)
+                    nextTry = .now + pause
+                    await client.giveUpWaiting()
+                }
+                continue
+            }
+
+            switch await client.signs(quietAfter: watchTimes.quiet) {
+            case .answering: continue
+            case .failing: break
+            case .quiet:
+                guard (try? await client.probe(fresh: false, timeout: watchTimes.probe)) == .noAnswer else { continue }
+                try? await Task.sleep(for: watchTimes.secondLook)
+            }
+            guard !Task.isCancelled, attempt == connectAttempt,
+                  (try? await client.probe(fresh: true, timeout: watchTimes.probe)) == .noAnswer,
+                  !Task.isCancelled, attempt == connectAttempt, connectionState == .connected else { continue }
+            clusterUnreachable = true
+            since = .now
+            pause = watchTimes.firstPause
+            nextTry = since + pause
+            await client.giveUpWaiting()
+        }
+    }
+
+    /// The cluster answers again: read what this window shows, and start its
+    /// polls and its watch anew, as the old ones may hang on a dead connection.
+    /// Quietly, as nobody asked for it.
+    private func reloadAfterOutage() async {
+        let attempt = connectAttempt
+        startClusterMetricsPolling()
+        async let metrics: Void = loadClusterMetrics()
+        async let version = try? client.getServerVersion()
+        async let listed = namespaceListRefused ? nil : try? client.listNamespaces()
+        switch selectedDestination {
+        case .overview:
+            startDestinationPolling(every: 10) { [weak self] in await self?.loadOverview() }
+            await loadOverview()
+        case .events:
+            startDestinationPolling(every: 15) { [weak self] in await self?.loadClusterEvents() }
+            await loadClusterEvents()
+        case .resource:
+            await refreshCurrentResource(quietly: true)
+        }
+        let answers = await (metrics, version, listed)
+        guard !Task.isCancelled, attempt == connectAttempt else { return }
+        if let version = answers.1 { setIfChanged(\.k8sVersion, version) }
+        if let listed = answers.2 { setIfChanged(\.namespaces, listed) }
+        if selectedDeployment != nil { startDetailPolling() }
+        refreshSidebarCounts()
     }
 
     // Loading states
@@ -709,6 +815,8 @@ final class AppState {
         connectAttempt += 1
         let attempt = connectAttempt
         connectionState = .connecting
+        clusterUnreachable = false
+        reloadTask?.cancel()
         missingContext = nil
         launchPhase = 0
         // Load available contexts
@@ -1058,6 +1166,7 @@ final class AppState {
             while !Task.isCancelled, self != nil {
                 try? await Task.sleep(for: .seconds(seconds))
                 guard !Task.isCancelled else { return }
+                if self?.clusterUnreachable == true { continue }
                 await tick()
             }
         }
@@ -1155,7 +1264,7 @@ final class AppState {
         return loading && !isInitialLoad
     }
 
-    func loadResourcesForCurrentType(restartWatch: Bool = true) async {
+    func loadResourcesForCurrentType(restartWatch: Bool = true, quietly: Bool = false) async {
         guard selectedNamespace != nil || allNamespaces else { return }
         let ns = selectedNamespace ?? K8sNamespace(id: "*", name: "*", status: "Active")
         let wasAll = allNamespaces
@@ -1178,7 +1287,7 @@ final class AppState {
             if listScopeStamp[type] != scope { emptyList(type) }
             let reason = Self.shortReason(error)
             listFailures[type] = ListFailure(scope: scope, reason: reason)
-            if loadedCount(for: type) > 0 {
+            if loadedCount(for: type) > 0, !quietly {
                 showToast("Couldn't refresh \(type.rawValue): \(reason). This is the last list that was read.",
                           isError: true)
             }
@@ -1450,7 +1559,8 @@ final class AppState {
         setIfChanged(\.overviewErrorDetail, details.isEmpty ? nil : details.joined(separator: "\n\n"))
         setIfChanged(\.overviewLoaded, true)
         guard selectedDestination == .overview else { return }
-        lastUpdated = Date()
+        // Nothing was refreshed when neither could be read.
+        if overviewDeploymentsError == nil || overviewPodsError == nil { lastUpdated = Date() }
 
         // Last, so that a slow or missing metrics-server holds up nothing. No
         // reading means no "Top CPU", rather than an old one.
@@ -1612,6 +1722,12 @@ final class AppState {
             fetched = try await client.getEvents(namespace: only, fieldSelector: nil)
         } catch {
             guard attempt == connectAttempt else { return }
+            // No answer is not a refusal: asking each namespace gets none either,
+            // and would empty the list.
+            if case K8sError.networkError = error, only == nil {
+                if clusterEvents.isEmpty { clusterEventsError = Self.shortReason(error) }
+                return
+            }
             if only != nil {
                 guard only == onlyNamespace else { return }
                 // Say so: "no events" would be a claim about the namespace.
@@ -1950,6 +2066,7 @@ final class AppState {
                 if Task.isCancelled { break }
 
                 guard let self, let dep = self.selectedDeployment else { break }
+                if self.clusterUnreachable { continue }
                 // The deployment's own namespace: the poll used to stop dead
                 // whenever the list was scoped to every namespace.
                 let ns = dep.namespace
@@ -2006,6 +2123,7 @@ final class AppState {
 
                 guard let self, let ns = self.selectedNamespace,
                       self.selectedResourceType == .pods else { break }
+                if self.clusterUnreachable { continue }
 
                 if let metrics = try? await self.client.getPodMetrics(namespace: ns.name) {
                     // Namespace can change while this is in flight.
@@ -2054,6 +2172,7 @@ final class AppState {
             while !Task.isCancelled, misses < 3 {
                 try? await Task.sleep(for: .seconds(15))
                 guard !Task.isCancelled, let self else { return }
+                if self.clusterUnreachable { continue }
                 misses = await self.loadDeploymentUsage() ? 0 : misses + 1
             }
         }
@@ -2068,6 +2187,10 @@ final class AppState {
             while !Task.isCancelled {
                 guard let self, let ns = self.selectedNamespace,
                       self.selectedResourceType == .pods else { return }
+                if self.clusterUnreachable {        // `watchCluster` asks for all of them
+                    try? await Task.sleep(for: self.watchTimes.tick)
+                    continue
+                }
 
                 do {
                     // Re-list to get a consistent snapshot plus the version to watch from.
@@ -2222,6 +2345,7 @@ final class AppState {
                 try? await Task.sleep(for: .seconds(15))
                 if Task.isCancelled { break }
                 guard let self else { break }
+                if self.clusterUnreachable { continue }
                 await self.loadClusterMetrics()
             }
         }
@@ -2369,6 +2493,11 @@ final class AppState {
 
             for tick in 0..<60 { // Max 3 minutes
                 if Task.isCancelled { break }
+                if self.clusterUnreachable {
+                    self.rolloutProgress = "Waiting for the cluster"
+                    try? await Task.sleep(for: .seconds(3))
+                    continue
+                }
 
                 // Fetch ONLY this deployment, not the whole namespace
                 guard let updated = try? await self.client.getDeployment(namespace: ns, name: depName) else {
@@ -2591,11 +2720,13 @@ final class AppState {
         }
     }
 
-    func refreshCurrentResource() async {
-        let ownsFlag = !userRefreshInFlight
+    /// `quietly` is for a refresh nobody asked for: no spinner and no message, and
+    /// the watch starts anew.
+    func refreshCurrentResource(quietly: Bool = false) async {
+        let ownsFlag = !userRefreshInFlight && !quietly
         if ownsFlag { userRefreshInFlight = true }
         defer { if ownsFlag { userRefreshInFlight = false } }
-        await loadResourcesForCurrentType(restartWatch: false)
+        await loadResourcesForCurrentType(restartWatch: quietly, quietly: quietly)
 
         // Keep the detail pane pointing at the refreshed copy of whatever is open,
         // matched by id — the value will have changed.

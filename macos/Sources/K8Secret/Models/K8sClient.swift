@@ -696,6 +696,85 @@ actor K8sClient {
         guard connection.number == connectionNumber else { throw K8sError.clusterSwitched(writing: writing) }
     }
 
+    // MARK: Does the cluster answer?
+
+    /// What the requests on this connection say about the cluster. Any HTTP
+    /// answer counts as heard, a refusal (401, 403) or a missing kind (404) too.
+    enum Signs { case answering, quiet, failing }
+
+    /// When the cluster last answered at all, and last answered with anything
+    /// but a server error (5xx).
+    private var lastHeard = ContinuousClock.now
+    private var lastGood = ContinuousClock.now
+    /// When the newest request that got no answer had started. Its start, not its
+    /// end: one that gives up late must not outweigh an answer that came meanwhile.
+    private var lastUnanswered: ContinuousClock.Instant?
+    /// Raised by `giveUpWaiting`; a read from before that is not tried again.
+    private var givenUp = 0
+
+    private func noteAnswer(_ status: Int) {
+        lastHeard = .now
+        if status < 500 { lastGood = .now }
+    }
+
+    func signs(quietAfter limit: Duration) -> Signs {
+        if let lastUnanswered, lastUnanswered > lastHeard { return .failing }
+        return .now - lastHeard > limit ? .quiet : .answering
+    }
+
+    func hasAnswered(since moment: ContinuousClock.Instant) -> Bool { lastGood > moment }
+
+    enum ProbeResult { case answered, serverError, noAnswer }
+
+    /// Ask once for the version, with a short time limit. Without the login: a
+    /// refusal is an answer too, and no login helper is started for this. `fresh`
+    /// leaves connections behind that may have died without a word.
+    func probe(fresh: Bool, timeout: TimeInterval) async throws -> ProbeResult {
+        let connection = try currentConnection()
+        guard let url = URL(string: connection.serverURL + "/version") else { return .noAnswer }
+        if fresh {
+            await connection.session.flush()
+            try requireCurrent(connection)
+        }
+        guard (try? Self.requireProxied(connection.session)) != nil else { return .noAnswer }
+        let started = ContinuousClock.now
+        // A slow line can be busy with a long list: bytes that still arrive count.
+        let before = await Self.bytesReceived(connection.session)
+        try requireCurrent(connection)
+        var req = URLRequest(url: url)
+        req.timeoutInterval = timeout
+        let answer = try? await connection.session.data(for: req, delegate: connection.session.delegate as? URLSessionTaskDelegate)
+        try requireCurrent(connection)
+        guard (try? Self.requireProxied(connection.session)) != nil else { return .noAnswer }
+        if let http = answer?.1 as? HTTPURLResponse {
+            noteAnswer(http.statusCode)
+            return http.statusCode < 500 ? .answered : .serverError
+        }
+        let after = await Self.bytesReceived(connection.session)
+        try requireCurrent(connection)
+        if hasAnswered(since: started) { return .answered }
+        guard after.contains(where: { $0.value > before[$0.key] ?? 0 }) else { return .noAnswer }
+        noteAnswer(200)
+        return .answered
+    }
+
+    private static func bytesReceived(_ session: URLSession) async -> [Int: Int64] {
+        Dictionary(uniqueKeysWithValues: await session.allTasks.map { ($0.taskIdentifier, $0.countOfBytesReceived) })
+    }
+
+    /// Break off reads that still wait for a cluster that does not answer, so
+    /// that a refresh ends with its reason now. Never a write: it may have
+    /// arrived. Nor a stream, which goes on by itself when a paused cluster does.
+    func giveUpWaiting() async {
+        givenUp += 1
+        guard let session else { return }
+        for task in await session.allTasks {
+            guard let request = task.originalRequest, request.httpMethod == "GET",
+                  request.timeoutInterval == Self.readTimeout else { continue }
+            task.cancel()
+        }
+    }
+
     /// Break off everything on a session we are leaving, then release it.
     ///
     /// Not invalidated at once: a request that has passed its last check may be
@@ -723,6 +802,10 @@ actor K8sClient {
     private static let maxRetries = 3
     private static let baseRetryDelay: Double = 0.5
     private static let maxRetryDelay: Double = 8
+    /// How long a read may wait without a byte. The API server gives up after
+    /// 60 seconds itself. Streams and writes keep the session's long limit: a
+    /// write that is tried again may already have arrived.
+    private static let readTimeout: TimeInterval = 90
 
     /// Page size for list calls, and a ceiling on how many pages we'll follow so a
     /// pathological cluster can't spin this forever.
@@ -744,6 +827,9 @@ actor K8sClient {
         cachedExecToken = nil
         execRefreshTask = nil
         namespaceListRefused = false
+        lastHeard = .now
+        lastGood = .now
+        lastUnanswered = nil
 
         var cfg = try KubeConfig.load()
 
@@ -1734,20 +1820,29 @@ actor K8sClient {
     ) async throws -> Data {
         var attempt = 0
         let connection = try pinned ?? currentConnection()
+        let round = givenUp
 
         while true {
+            let started = ContinuousClock.now
             do {
                 try requireCurrent(connection)
                 let data = try await performRequest(path: path, method: method, body: body,
                                                     contentType: contentType, on: connection)
                 try requireCurrent(connection, writing: method != "GET")
+                noteAnswer(200)
                 return data
             } catch let error as K8sError {
                 // A switch breaks the request off, which looks like a network
                 // error. It is not one, and trying again would go elsewhere.
                 try requireCurrent(connection, writing: method != "GET")
-                guard attempt < retries,
+                if case .requestFailed(let status, _) = error { noteAnswer(status) }
+                guard attempt < retries, method != "GET" || round == givenUp,
                       let delay = Self.retryDelay(for: error, attempt: attempt) else {
+                    // Broken off by a switch of namespace, or a closed window, is
+                    // no failure. Noted only now: one hiccup is none either.
+                    if case .networkError = error, !Task.isCancelled, round == givenUp {
+                        lastUnanswered = max(lastUnanswered ?? started, started)
+                    }
                     throw error
                 }
                 attempt += 1
@@ -1835,8 +1930,8 @@ actor K8sClient {
 
         let proxy = (session.delegate as? K8sTLSDelegate)?.proxy
         // A proxy that starts to ask for a password mid-way is not reported by
-        // macOS; the request just waits. Streams keep the session's long limit.
-        if proxy != nil { req.timeoutInterval = 90 }
+        // macOS; the request just waits. So does one to a paused virtual machine.
+        if proxy != nil || method == "GET" { req.timeoutInterval = Self.readTimeout }
 
         do {
             // Pass the delegate explicitly: the async `data(for:)` form does not

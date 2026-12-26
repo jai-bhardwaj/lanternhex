@@ -1,0 +1,378 @@
+import SwiftUI
+import XCTest
+@testable import K8Secret
+
+/// The status bar stayed at a green "Connected" and "Live updates" while the
+/// cluster was off. Each test has a server of its own on 127.0.0.1.
+@MainActor
+final class ClusterOffTests: FakeClusterTestCase {
+    private var watching: [Task<Void, Never>] = []
+
+    override func tearDown() async throws {
+        watching.forEach { $0.cancel() }
+        watching = []
+        try await super.tearDown()
+    }
+
+    /// A window: a connected state, with its watch over the cluster running.
+    private func window(_ context: String? = nil, quiet: Duration = .milliseconds(400)) async -> AppState {
+        let state = AppState(initialContext: context)
+        state.watchTimes = .init(tick: .milliseconds(20), quiet: quiet, probe: 0.4, secondLook: .milliseconds(50),
+                                 firstPause: .milliseconds(100), lastPause: .milliseconds(400))
+        watching.append(Task { await state.watchCluster() })
+        await state.connect()
+        return state
+    }
+
+    private func close(_ states: AppState...) {
+        for state in states {
+            state.stopMetricsPolling()
+            state.stopDestinationPolling()
+            state.stopDetailPolling()
+        }
+    }
+
+    /// True if it never holds during the time given.
+    private func never(for seconds: Double, _ condition: () -> Bool) async throws -> Bool {
+        let end = Date().addingTimeInterval(seconds)
+        while Date() < end {
+            if condition() { return false }
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        return true
+    }
+
+    /// A cluster with one pod and one secret whose names can be changed.
+    private final class Names: @unchecked Sendable { var pod = "first", secret = "old" }
+    private func named(_ names: Names) throws -> FakeCluster {
+        try fake { method, path in
+            func item(_ name: String) -> [String: Any] {
+                ["metadata": ["name": name, "namespace": "shop", "creationTimestamp": "2026-01-01T00:00:00Z"]]
+            }
+            if path.hasSuffix("/pods"), !path.contains("metrics") { return .json(200, FakeCluster.list([item(names.pod)])) }
+            if path.hasSuffix("/secrets") { return .json(200, FakeCluster.list([item(names.secret)])) }
+            if path.hasSuffix("/events") {
+                return .json(200, FakeCluster.list([["metadata": ["name": "e"], "reason": "Pulled", "message": "m"]]))
+            }
+            return FakeCluster.openCluster(method, path)
+        }
+    }
+
+    private func assertOff(_ state: AppState, line: UInt = #line) {
+        XCTAssertEqual(state.connectionText, "Not reachable · \(state.context)", line: line)
+        XCTAssertEqual(state.liveUpdatesProblem, "Trying again", "no claim of live updates", line: line)
+        XCTAssertEqual(state.connectionState, .connected, "the window keeps its lists", line: line)
+    }
+
+    private func assertOn(_ state: AppState, line: UInt = #line) {
+        XCTAssertEqual(state.connectionText, "Connected · \(state.context)", line: line)
+        XCTAssertNil(state.liveUpdatesProblem, line: line)
+    }
+
+    // MARK: - Off, and back
+
+    func testAStoppedClusterIsSaidAndComesBackWithFreshLists() async throws {
+        let names = Names()
+        let cluster = try named(names)
+        cluster.watchLasts = 60
+        try useContexts([("lab", cluster.server, "shop")])
+        let state = await window()
+        await state.selectDestination(.resource(.pods))
+        assertOn(state)
+        XCTAssertEqual(state.pods.map(\.name), ["first"])
+
+        cluster.stop()
+        try await eventually("not reachable", within: 10) { state.clusterUnreachable }
+        assertOff(state)
+        let stamp = state.lastUpdated
+        try await Task.sleep(for: .milliseconds(600))
+        XCTAssertEqual(state.pods.map(\.name), ["first"], "the old list stays")
+        XCTAssertEqual(state.lastUpdated, stamp, "nothing was refreshed")
+
+        names.pod = "second"
+        names.secret = "new"
+        try cluster.start()
+        try await eventually("reachable, without a click") { !state.clusterUnreachable }
+        try await eventually("a fresh list") { state.pods.map(\.name) == ["second"] }
+        try await eventually("fresh lists behind the other screens") { state.secrets.map(\.name) == ["new"] }
+        try await eventually("a new watch") { cluster.requests.count > 0 && state.liveUpdatesProblem == nil }
+        assertOn(state)
+        XCTAssertNil(state.toastMessage, "nobody asked, so nothing pops up")
+        close(state)
+    }
+
+    func testAFailedRefreshSaysIt() async throws {
+        let cluster = try named(Names())
+        try useContexts([("lab", cluster.server, "shop")])
+        // Silence alone is not looked at here: only the refresh can tell.
+        let state = await window(quiet: .seconds(600))
+        await state.selectDestination(.resource(.secrets))
+        cluster.stop()
+        await state.refreshCurrentDestination()
+        try await eventually("not reachable", within: 2) { state.clusterUnreachable }
+        assertOff(state)
+        XCTAssertEqual(state.secrets.map(\.name), ["old"])
+        // And a refresh that gets through ends it at once.
+        state.watchTimes.firstPause = .seconds(600)
+        try cluster.start()
+        await state.refreshCurrentDestination()
+        try await eventually("reachable", within: 2) { !state.clusterUnreachable }
+        close(state)
+    }
+
+    func testABrokenWatchThatCannotBeMadeAgainSaysIt() async throws {
+        let cluster = try named(Names())
+        cluster.watchLasts = 60
+        try useContexts([("lab", cluster.server, "shop")])
+        let state = await window(quiet: .seconds(600))
+        await state.selectDestination(.resource(.pods))
+        try await eventually("the watch") { cluster.requests.filter { $0.path.hasSuffix("/pods") }.count >= 4 }
+        cluster.stop()
+        try await eventually("not reachable", within: 12) { state.clusterUnreachable }
+        assertOff(state)
+        close(state)
+    }
+
+    /// An account for one namespace reads nothing every 15 seconds, so nothing
+    /// but the question itself can notice.
+    func testALimitedLoginOnAScreenAtRestNoticesToo() async throws {
+        let cluster = try fake { method, path in
+            path == "/api/v1/namespaces" || path == "/api/v1/nodes" ? FakeCluster.forbidden : FakeCluster.openCluster(method, path)
+        }
+        try useContexts([("limited", cluster.server, "shop")])
+        let state = await window()
+        await state.selectDestination(.resource(.secrets))
+        XCTAssertTrue(state.namespaceListRefused)
+        cluster.stop()
+        try await eventually("not reachable") { state.clusterUnreachable }
+        try cluster.start()
+        try await eventually("reachable") { !state.clusterUnreachable }
+        close(state)
+    }
+
+    // MARK: - A server that goes silent, like a paused virtual machine
+
+    func testAFrozenClusterIsSaidAndAWaitingRefreshEnds() async throws {
+        let names = Names()
+        let cluster = try named(names)
+        try useContexts([("lab", cluster.server, "shop")])
+        let state = await window()
+        await state.selectDestination(.resource(.secrets))
+        cluster.freeze()
+        let began = Date()
+        await state.refreshCurrentDestination()
+        XCTAssertLessThan(Date().timeIntervalSince(began), 5, "it used to wait for an hour")
+        try await eventually("not reachable") { state.clusterUnreachable }
+        assertOff(state)
+        XCTAssertEqual(state.secrets.map(\.name), ["old"])
+
+        names.secret = "new"
+        cluster.thaw()
+        try await eventually("reachable") { !state.clusterUnreachable }
+        try await eventually("a fresh list") { state.secrets.map(\.name) == ["new"] }
+        assertOn(state)
+        close(state)
+    }
+
+    /// A write may have arrived. It is neither broken off nor sent twice.
+    func testAWriteToAFrozenClusterIsLeftAlone() async throws {
+        let cluster = try fake()
+        try useContexts([("lab", cluster.server, "shop")])
+        let state = await window()
+        cluster.freeze()
+        let write = Task { try await state.client.deletePod(namespace: "shop", name: "p") }
+        try await eventually("not reachable") { state.clusterUnreachable }
+        try await Task.sleep(for: .seconds(1))
+        cluster.thaw()
+        try await write.value
+        XCTAssertEqual(cluster.writes.count, 1)
+        close(state)
+    }
+
+    // MARK: - Tries are modest, without a login, and end with the window
+
+    func testThePauseGrowsToItsLimitAndTheTriesEndWithTheWindow() async throws {
+        let cluster = try fake()
+        try useContexts([("lab", cluster.server, "shop")])
+        let state = await window()
+        await state.selectDestination(.overview)
+        cluster.freeze()
+        try await eventually("not reachable") { state.clusterUnreachable }
+        let off = Date()
+        try await Task.sleep(for: .seconds(5))
+        let tries = cluster.requests.filter { $0.at > off }
+        XCTAssertEqual(Set(tries.map(\.path)), ["/version"], "everything else waits")
+        XCTAssertTrue(tries.allSatisfy { $0.authorization == nil }, "no login goes along")
+        let gaps = zip(tries.dropFirst(), tries).map { $0.at.timeIntervalSince($1.at) - 0.4 }   // less the time limit
+        XCTAssertGreaterThan(gaps.count, 3)
+        XCTAssertLessThan(gaps[0], 0.35, "the first comes soon")
+        XCTAssertGreaterThan(gaps.last!, 0.38, "later ones do not")
+        XCTAssertLessThan(gaps.max()!, 0.7, "and there is an upper limit")
+
+        watching.forEach { $0.cancel() }                 // what closing the window does
+        try await Task.sleep(for: .seconds(1))
+        let count = cluster.requests.count
+        try await Task.sleep(for: .seconds(2))
+        XCTAssertEqual(cluster.requests.count, count)
+        close(state)
+    }
+
+    func testTheTimesInTheApp() {
+        let times = AppState.WatchTimes()
+        XCTAssertEqual(times.firstPause, .seconds(2))
+        XCTAssertEqual(times.lastPause, .seconds(30))
+        XCTAssertEqual(times.quiet, .seconds(20))
+        XCTAssertEqual(times.probe, 10)
+    }
+
+    // MARK: - No false alarms
+
+    func testWatchesThatEndNormallyDoNotFlicker() async throws {
+        let cluster = try named(Names())
+        cluster.watchLasts = 0.1
+        try useContexts([("lab", cluster.server, "shop")])
+        let state = await window()
+        await state.selectDestination(.resource(.pods))
+        let quiet = try await never(for: 3) { state.clusterUnreachable || state.liveUpdatesProblem != nil }
+        XCTAssertTrue(quiet)
+        XCTAssertGreaterThan(cluster.paths.filter { $0.hasSuffix("/pods") }.count, 20, "many watches came and went")
+        close(state)
+    }
+
+    func testARefusalAMissingKindOrAnExpiredLoginIsAnAnswer() async throws {
+        for code in [401, 403, 404, 500] {
+            nonisolated(unsafe) var refuse = false
+            let cluster = try fake { method, path in
+                refuse ? .json(code, ["kind": "Status", "message": "no"]) : FakeCluster.openCluster(method, path)
+            }
+            try useContexts([("lab", cluster.server, "shop")])
+            let state = await window()
+            await state.selectDestination(.resource(.secrets))
+            refuse = true
+            async let refresh: Void = state.refreshCurrentDestination()
+            let reached = try await never(for: code == 500 ? 6 : 2) { state.clusterUnreachable }
+            await refresh
+            XCTAssertTrue(reached, "\(code)")
+            XCTAssertEqual(state.connectionText, "Connected · lab", "\(code)")
+            if code == 401 { XCTAssertEqual(state.listFailure(for: .secrets), "not authorised (401)") }
+            close(state)
+        }
+    }
+
+    /// Requests for one list fail in the network, but the cluster answers.
+    func testOneListThatFailsIsNoOutage() async throws {
+        let cluster = try fake { method, path in
+            path.hasSuffix("/secrets") ? .hangUp : FakeCluster.openCluster(method, path)
+        }
+        try useContexts([("lab", cluster.server, "shop")])
+        let state = await window()
+        async let refresh: Void = state.selectDestination(.resource(.secrets))
+        let reached = try await never(for: 7) { state.clusterUnreachable }
+        await refresh
+        XCTAssertTrue(reached)
+        XCTAssertEqual(state.listFailure(for: .secrets), "the API server can't be reached")
+        close(state)
+    }
+
+    func testACancelledRequestIsNoFailure() async throws {
+        let cluster = try fake { method, path in
+            path == "/api/v1/namespaces/shop/secrets" ? .silence : FakeCluster.openCluster(method, path)
+        }
+        try useContexts([("lab", cluster.server, "default")])
+        let state = await window(quiet: .seconds(600))
+        await state.selectDestination(.resource(.secrets))
+        let reading = Task { await state.openNamespace(named: "shop") }
+        try await eventually("the read is under way") { cluster.paths.contains("/api/v1/namespaces/shop/secrets") }
+        reading.cancel()
+        _ = await reading.value
+        let signs = await state.client.signs(quietAfter: .seconds(600))
+        XCTAssertEqual(signs, .answering)
+        close(state)
+    }
+
+    // MARK: - Each window, and each cluster, for itself
+
+    func testOneClusterGoingOffLeavesTheOtherWindowAlone() async throws {
+        let one = try fake(), two = try fake()
+        try useContexts([("one", one.server, "shop"), ("two", two.server, "shop")])
+        let first = await window("one"), second = await window("two")
+        one.stop()
+        try await eventually("not reachable") { first.clusterUnreachable }
+        let unmoved = try await never(for: 1) { second.clusterUnreachable }
+        XCTAssertTrue(unmoved)
+        assertOff(first)
+        assertOn(second)
+        close(first, second)
+    }
+
+    func testSwitchingClustersLeavesTheStateBehind() async throws {
+        let one = try fake(), two = try fake()
+        try useContexts([("one", one.server, "shop"), ("two", two.server, "shop")])
+        let state = await window("one")
+        one.freeze()
+        try await eventually("not reachable") { state.clusterUnreachable }
+        await state.switchContext("two")
+        assertOn(state)
+        // The old one's late answers, and then its end, say nothing about the new one.
+        one.thaw()
+        one.stop()
+        var unmoved = try await never(for: 1) { state.clusterUnreachable }
+        XCTAssertTrue(unmoved)
+
+        // The other way round: a question to the old one is still open at the switch.
+        two.freeze()
+        try await Task.sleep(for: .milliseconds(600))
+        try one.start()
+        await state.switchContext("one")
+        unmoved = try await never(for: 1) { state.clusterUnreachable }
+        XCTAssertTrue(unmoved)
+        two.thaw()
+        assertOn(state)
+        close(state)
+    }
+
+    /// An answer from the old cluster must not call the new one, which is off, reachable.
+    func testAnAnswerFromTheOldClusterDoesNotCountForTheNew() async throws {
+        let one = try fake { method, path in
+            path.hasSuffix("/configmaps") ? .late(1.5, FakeCluster.list()) : FakeCluster.openCluster(method, path)
+        }
+        let two = try fake()
+        try useContexts([("one", one.server, "shop"), ("two", two.server, "shop")])
+        let state = await window("one")
+        let late = Task { try? await state.client.listConfigMaps(namespace: "shop") }
+        try await eventually("the read is under way") { one.paths.contains { $0.hasSuffix("/configmaps") } }
+        await state.switchContext("two")
+        two.freeze()
+        try await eventually("not reachable") { state.clusterUnreachable }
+        let unmoved = try await never(for: 2) { !state.clusterUnreachable }
+        XCTAssertTrue(unmoved)
+        _ = await late.value
+        close(state)
+    }
+
+    // MARK: - What else must stay true
+
+    func testTheOverviewIsNotCalledRefreshedWhenNothingWasRead() async throws {
+        let cluster = try fake()
+        try useContexts([("lab", cluster.server, nil)])
+        let state = await window(quiet: .seconds(600))
+        let stamp = try XCTUnwrap(state.lastUpdated)
+        cluster.stop()
+        await state.loadOverview()
+        XCTAssertNotNil(state.overviewDeploymentsError)
+        XCTAssertEqual(state.lastUpdated, stamp)
+        close(state)
+    }
+
+    func testEventsStayOnScreen() async throws {
+        let cluster = try named(Names())
+        try useContexts([("lab", cluster.server, nil)])
+        let state = await window(quiet: .seconds(600))
+        await state.selectDestination(.events)
+        XCTAssertEqual(state.clusterEvents.count, 1)
+        cluster.stop()
+        await state.refreshCurrentDestination()
+        XCTAssertEqual(state.clusterEvents.count, 1)
+        close(state)
+    }
+}

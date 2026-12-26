@@ -47,9 +47,9 @@ struct StatusBarView: View {
             } label: {
                 HStack(spacing: 6) {
                     Circle()
-                        .fill(state.connectionState == .connected ? Theme.ok : Theme.bad)
+                        .fill(state.connectionState == .connected && !state.clusterUnreachable ? Theme.ok : Theme.bad)
                         .frame(width: 6, height: 6)
-                    Text(state.connectionState == .connected ? "Connected · \(state.context)" : "Not connected")
+                    Text(state.connectionText)
                         .foregroundStyle(hoveringCluster ? Theme.text : Theme.text2)
                         .lineLimit(1)
                         .truncationMode(.middle)
