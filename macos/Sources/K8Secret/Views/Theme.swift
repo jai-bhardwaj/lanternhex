@@ -614,21 +614,24 @@ extension EnvironmentValues {
 /// point at it. Bordered buttons put a grey box around every action in a
 /// secret's row, so a list of keys read as a toolbar.
 struct IconButtonStyle: ButtonStyle {
+    var color = Theme.text3
+
     func makeBody(configuration: Configuration) -> some View {
-        IconButtonBody(configuration: configuration)
+        IconButtonBody(configuration: configuration, color: color)
     }
 
     /// Hover state lives in a view: `@State` on a ButtonStyle itself isn't
     /// reliably installed, so the hover highlight often never appeared.
     private struct IconButtonBody: View {
         let configuration: ButtonStyleConfiguration
+        let color: Color
         @State private var hovering = false
         @Environment(\.isEnabled) private var isEnabled
 
         var body: some View {
             configuration.label
                 .font(.system(size: 12))
-                .foregroundStyle(hovering ? Theme.text : Theme.text3)
+                .foregroundStyle(hovering ? Theme.text : color)
                 .frame(width: 26, height: 26)
                 .background(hovering ? Theme.inset : .clear,
                             in: RoundedRectangle(cornerRadius: 6, style: .continuous))

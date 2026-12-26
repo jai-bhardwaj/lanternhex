@@ -194,4 +194,34 @@ final class PanelTests: XCTestCase {
             }
         }
     }
+
+    // MARK: Part 10: the rows of a secret
+
+    func testTheRowsOfASecretKeepTheirColumns() async throws {
+        let long = "PAYMENT_PROVIDER_LIVE_WEBHOOK_SIGNING_SECRET_EUROPE_NORTH"
+        let rows = [DisplayKV(id: "a", key: "A", value: "x", status: .none), DisplayKV(id: "b", key: long, value: "x", status: .modified),
+                    DisplayKV(id: "c", key: "C", value: "", status: .added), DisplayKV(id: "d", key: "D", value: "x", status: .deleted),
+                    DisplayKV(id: "e", key: "E", value: "x", status: .none, isBinary: true)]
+        for width: CGFloat in [312, 360, 432, 560, 900, 1200] {
+            let parts = try await measure(VStack(spacing: 0) { ForEach(rows) { KVRow(kv: $0) } }, AppState(),
+                                          CGSize(width: width, height: 400), until: "key E")
+            func at(_ part: String) throws -> CGRect { try XCTUnwrap(parts[part], "\(width): \(part)").frame }
+            for row in rows {
+                let key = try at("key \(row.key)")
+                XCTAssertEqual(key.minX, 24, accuracy: 0.6, "\(width): \(row.key) starts where the others do")
+                XCTAssertLessThan(key.height, 18, "\(width): one line")
+                XCTAssertLessThanOrEqual(key.maxX, width * 0.4 + 0.6, "\(width): \(row.key)")
+                if !row.isBinary {
+                    let dots = try XCTUnwrap(parts["dots \(row.key)"])
+                    XCTAssertEqual(dots.frame.minX, width * 0.4 + KVColumns.gap, accuracy: 0.6, "\(width): dots at one line")
+                    XCTAssertGreaterThanOrEqual(dots.frame.width, dots.whole.width - 0.6, "\(width): dots of \(row.key)")
+                    let first = try at(row.status == .none ? "Reveal value \(row.key)" : "Undo \(row.status == .deleted ? "delete" : "change") \(row.key)")
+                    XCTAssertLessThanOrEqual(dots.frame.maxX, first.minX, "\(width): \(row.key)")
+                    XCTAssertEqual(try at("Reveal value \(row.key)").maxX, width - 84, accuracy: 0.6, "\(width): the eye never moves")
+                    XCTAssertEqual(try at("Copy value \(row.key)").maxX, width - 56, accuracy: 0.6)
+                }
+                if row.status != .deleted { XCTAssertEqual(try at("Delete key \(row.key)").maxX, width, accuracy: 0.6) }
+            }
+        }
+    }
 }
