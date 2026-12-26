@@ -445,6 +445,8 @@ final class AppState {
     var watchTimes = WatchTimes()
     private var reloadTask: Task<Void, Never>?
     private var watchTask: Task<Void, Never>?
+    /// The window is closed. A connect or a read that ends later must not start a
+    /// poll again; `windowShown` does.
     private var pollsStopped = false
 
     /// May be called again while the window is open.
@@ -1188,6 +1190,7 @@ final class AppState {
 
     private func startDestinationPolling(every seconds: Double,
                                          _ tick: @escaping @MainActor () async -> Void) {
+        guard !pollsStopped else { return }
         destinationPollTask?.cancel()   // one poll at a time, also after a switch
         destinationPollTask = Task { [weak self] in
             while !Task.isCancelled, self != nil {
@@ -2085,6 +2088,7 @@ final class AppState {
     // MARK: - Detail Polling (keeps the right panel fresh)
 
     func startDetailPolling() {
+        guard !pollsStopped else { return }
         stopDetailPolling()
 
         detailPollTask = Task { [weak self] in
@@ -2140,6 +2144,7 @@ final class AppState {
     /// namespace. Metrics still poll — the metrics API has no watch — but at 10s,
     /// which is closer to metrics-server's own resolution than 5s was.
     func startMetricsPolling() {
+        guard !pollsStopped else { return }
         stopMetricsPolling()
         startPodWatch()
 
@@ -2193,6 +2198,7 @@ final class AppState {
     /// Every 15 seconds, as often as metrics-server measures. Ends when the
     /// cluster has no readings to give; a refresh of the screen starts it again.
     private func startUsagePolling() {
+        guard !pollsStopped else { return }
         stopMetricsPolling()
         metricsPollTask = Task { [weak self] in
             var misses = 0
@@ -2366,6 +2372,7 @@ final class AppState {
     }
 
     func startClusterMetricsPolling() {
+        guard !pollsStopped else { return }
         clusterMetricsPollTask?.cancel()
         clusterMetricsPollTask = Task { [weak self] in
             while !Task.isCancelled {
@@ -2498,6 +2505,7 @@ final class AppState {
     // MARK: - Rollout Polling
 
     func startRolloutPolling(deploymentId: String) {
+        guard !pollsStopped else { return }
         stopRolloutPolling()
         rollingOut = true
         rolloutDeploymentId = deploymentId

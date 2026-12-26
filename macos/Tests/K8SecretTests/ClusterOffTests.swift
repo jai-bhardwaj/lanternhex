@@ -16,12 +16,18 @@ final class ClusterOffTests: FakeClusterTestCase {
 
     /// A window: a connected state, with its watch over the cluster running.
     private func window(_ context: String? = nil, quiet: Duration = .milliseconds(400)) async -> AppState {
+        let state = openWindow(context, quiet: quiet)
+        await state.connect()
+        return state
+    }
+
+    /// The same, before it connects.
+    private func openWindow(_ context: String?, quiet: Duration) -> AppState {
         let state = AppState(initialContext: context)
         state.watchTimes = .init(tick: .milliseconds(20), quiet: quiet, probe: 0.4, secondLook: .milliseconds(50),
                                  firstPause: .milliseconds(100), lastPause: .milliseconds(400))
         windows.append(state)
         state.windowShown()
-        await state.connect()
         return state
     }
 
@@ -181,7 +187,7 @@ final class ClusterOffTests: FakeClusterTestCase {
         XCTAssertEqual(cluster.writes.count, 1)
     }
 
-    // MARK: - Tries are modest, without a login, and end with the window
+    // MARK: - Tries are modest, without a token, and end with the window
 
     func testThePauseGrowsToItsLimitAndTheTriesEndWithTheWindow() async throws {
         let cluster = try fake()
@@ -194,7 +200,7 @@ final class ClusterOffTests: FakeClusterTestCase {
         try await Task.sleep(for: .seconds(11))   // longer than the 10 s of the Overview's poll
         let tries = cluster.requests.filter { $0.at > off }
         XCTAssertEqual(Set(tries.map(\.path)), ["/version"], "everything else waits")
-        XCTAssertTrue(tries.allSatisfy { $0.authorization == nil }, "no login goes along")
+        XCTAssertTrue(tries.allSatisfy { $0.authorization == nil }, "no token goes along")
         let gaps = zip(tries.dropFirst(), tries).map { $0.at.timeIntervalSince($1.at) - 0.4 }   // less the time limit
         XCTAssertGreaterThan(gaps.count, 3)
         XCTAssertLessThan(gaps[0], 0.35, "the first comes soon")
@@ -227,6 +233,84 @@ final class ClusterOffTests: FakeClusterTestCase {
         let shown = Date()
         state.windowShown()
         try await eventually("a new watch") { self.podWatches(cluster, since: shown) > 1 }
+    }
+
+    func testAWindowClosedWhileItConnectsStartsNoPolls() async throws {
+        try await closeOnTheWay { state, _ in await state.connect() }
+    }
+
+    func testAWindowClosedDuringASwitchStartsNoPolls() async throws {
+        try await closeOnTheWay { state, target in
+            await state.connect()
+            await state.switchContext(target)
+        }
+    }
+
+    /// Three windows close before their cluster has answered. It answers then, and
+    /// they must stay quiet. Shown again, they are live and hold fresh lists.
+    private func closeOnTheWay(_ arrive: @escaping @MainActor (AppState, String) async -> Void) async throws {
+        let screens: [(name: String, screen: AppDestination)] = [
+            ("overview", .overview), ("pods", .resource(.pods)), ("deployments", .resource(.deployments))]
+        let switching = !name.contains("WhileItConnects")
+        let old = try fake()
+        var all: [(state: AppState, cluster: FakeCluster, names: Names, arriving: Task<Void, Never>)] = []
+        var clusters: [(FakeCluster, Names)] = []
+        for _ in screens {
+            let names = Names()
+            let cluster = try named(names)
+            cluster.watchLasts = 0.2
+            cluster.freeze()
+            clusters.append((cluster, names))
+        }
+        try useContexts([("old", old.server, "shop")] + zip(screens, clusters).map { ($0.name, $1.0.server, "shop") })
+        for (item, (cluster, names)) in zip(screens, clusters) {
+            let state = openWindow(switching ? "old" : item.name, quiet: .seconds(600))
+            await state.selectDestination(item.screen)
+            all.append((state, cluster, names, Task { await arrive(state, item.name) }))
+        }
+        for one in all { try await eventually("the connect is under way") { !one.cluster.requests.isEmpty } }
+
+        all.forEach { $0.state.windowClosed() }
+        all.forEach { $0.cluster.thaw() }
+        for one in all { await one.arriving.value }
+        try await Task.sleep(for: .seconds(1))           // what was on its way still arrives
+        var asked = all.map(\.cluster.requests.count)
+        let before = old.requests.count
+        try await Task.sleep(for: .seconds(16))          // longer than the slowest poll, 15 s
+        XCTAssertEqual(all.map(\.cluster.requests.count), asked, "\(screens.map(\.name))")
+        XCTAssertEqual(old.requests.count, before)
+
+        all.forEach { $0.names.pod = "second"; $0.names.secret = "new" }
+        all.forEach { $0.state.windowShown() }
+        for one in all {
+            try await eventually("connected") { one.state.connectionState == .connected && !one.state.k8sVersion.isEmpty }
+            try await eventually("namespaces") { one.state.namespaces.map(\.name) == ["default", "shop"] }
+            try await eventually("fresh lists") { one.state.secrets.map(\.name) == ["new"] && one.state.pods.map(\.name) == ["second"] }
+        }
+        XCTAssertEqual(all[0].state.overviewPods.map(\.name), ["second"])
+        try await eventually("the pod watch") { self.podWatches(all[1].cluster, since: Date().addingTimeInterval(-2)) > 1 }
+        try await Task.sleep(for: .seconds(1))
+        asked = all.map(\.cluster.requests.count)
+        try await Task.sleep(for: .seconds(16))
+        for (now, then) in zip(all.map(\.cluster.requests.count), asked) { XCTAssertGreaterThan(now, then, "its polls run") }
+    }
+
+    /// Shown again before the cluster has answered: the connect starts the polls itself.
+    func testAWindowShownAgainWhileItConnectsIsLive() async throws {
+        let cluster = try named(Names())
+        cluster.watchLasts = 0.2
+        cluster.freeze()
+        try useContexts([("lab", cluster.server, "shop")])
+        let state = openWindow("lab", quiet: .seconds(600))
+        await state.selectDestination(.resource(.pods))
+        let connecting = Task { await state.connect() }
+        try await eventually("the connect is under way") { !cluster.requests.isEmpty }
+        state.windowClosed()
+        state.windowShown()
+        cluster.thaw()
+        await connecting.value
+        try await eventually("the pod watch") { self.podWatches(cluster, since: .distantPast) > 2 }
+        assertOn(state)
     }
 
     func testAWindowTellsWhenItClosesAndIsShownAgain() {

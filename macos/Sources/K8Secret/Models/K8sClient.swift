@@ -726,9 +726,10 @@ actor K8sClient {
 
     enum ProbeResult { case answered, serverError, noAnswer }
 
-    /// Ask once for the version, with a short time limit. Without the login: a
-    /// refusal is an answer too, and no login helper is started for this. `fresh`
-    /// leaves connections behind that may have died without a word.
+    /// Ask once for the version, with a short time limit. No token is sent and no
+    /// login helper is started, as a refusal is an answer too. A client certificate
+    /// from the kubeconfig is used for the connection as always. `fresh` leaves
+    /// connections behind that may have died without a word.
     func probe(fresh: Bool, timeout: TimeInterval) async throws -> ProbeResult {
         let connection = try currentConnection()
         guard let url = URL(string: connection.serverURL + "/version") else { return .noAnswer }
