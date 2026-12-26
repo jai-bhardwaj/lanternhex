@@ -23,36 +23,14 @@ struct ConfigMapsListView: View {
         }
         FilterField(prompt: "Filter configmaps…", text: $state.configMapSearch)
         List(state.filteredConfigMaps) { cm in
-            HStack(spacing: 8) {
-                // Namespace under the name, as in Secrets and Services; side
-                // by side they cut each other to "extensi…tication kube-sys…".
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(verbatim: ResourceNameText.wrappable(cm.name))
-                        .font(.system(size: 12.5, weight: .semibold))
-                        .resourceName(cm.name)
-                    if state.allNamespaces { NamespaceBadge(name: cm.namespace).fixedSize() }
-                }
-                .layoutPriority(1)  // the name claims the row width first
-                Spacer(minLength: 4)
-                Text("\(cm.dataCount)")
-                    .font(.system(size: 11))
-                    .foregroundStyle(Theme.text2)
-                    .monospacedDigit()
-                    .fixedSize()
-                Text(cm.age)
-                    .font(.system(size: 11))
-                    .foregroundStyle(Theme.text3)
-                    .monospacedDigit()
-                    .fixedSize()
-            }
-            .padding(.vertical, 3)
+            KeyCountRow(name: cm.name, namespace: state.allNamespaces ? cm.namespace : nil,
+                        keys: cm.dataCount, age: cm.age)
             .favouriteRow(.configmap, namespace: cm.namespace, name: cm.name)
             .vnextRow(isSelected: state.selectedConfigMap?.id == cm.id)
             .onTapGesture { state.selectedConfigMap = cm }
-            .listRowBackground(Color.clear)
-            .listRowSeparatorTint(Theme.line)
-            .listRowInsets(EdgeInsets(top: 0, leading: 8, bottom: 0, trailing: 8))
+            .resourceListRow()
         }
+        .id(state.listIdentity(isEmpty: state.filteredConfigMaps.isEmpty))
         .vnextKeyboardSelection(items: state.filteredConfigMaps, selection: $state.selectedConfigMap)
         .overlay {
             if state.isInitialLoad {

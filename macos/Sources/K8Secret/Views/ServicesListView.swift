@@ -56,16 +56,14 @@ struct ServicesListView: View {
             subtitle: state.listSubtitle(for: .services),
             changeScope: { state.namespaceMenuOpen = true })
         FilterField(prompt: "Filter services…", text: $state.serviceSearch)
-        ListColumnHeader(columns: [("Name", nil), ("Cluster IP", 92), ("Ports", 62)])
         List(state.filteredServices) { svc in
             ServiceRow(service: svc, showNamespace: state.allNamespaces)
                 .favouriteRow(.service, namespace: svc.namespace, name: svc.name)
                 .vnextRow(isSelected: state.selectedService?.id == svc.id)
                 .onTapGesture { state.selectedService = svc }
-                .listRowBackground(Color.clear)
-                .listRowSeparatorTint(Theme.line)
-                .listRowInsets(EdgeInsets(top: 0, leading: 8, bottom: 0, trailing: 8))
+                .resourceListRow()
         }
+        .id(state.listIdentity(isEmpty: state.filteredServices.isEmpty))
         .vnextKeyboardSelection(items: state.filteredServices, selection: $state.selectedService)
         .overlay {
             if let reason = state.listFailure(for: .services) {
@@ -97,70 +95,26 @@ struct ServicesListView: View {
         .vnextListPane()
     }
 }
+
 struct ServiceRow: View {
     let service: K8sService
     /// Across all namespaces two rows can share a name ("app-config" in
     /// staging and in prod); the namespace is what tells them apart.
     var showNamespace = false
 
-    /// The prototype's `.row.c-svc`: name, cluster IP, ports — three columns
-    /// under a header, rather than a card with an icon and a second line.
     var body: some View {
-        HStack(spacing: 8) {
-            // In the all-namespaces view the namespace sits under the name,
-            // as in the other lists. Side by side in this narrow column the
-            // two squeezed each other to "k…ns kube…".
-            VStack(alignment: .leading, spacing: 3) {
-                Text(verbatim: ResourceNameText.wrappable(service.name))
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(Theme.text)
-                    .resourceName(service.name)
-                if showNamespace {
-                    NamespaceBadge(name: service.namespace)
-                        .fixedSize()
-                }
-            }
-            .layoutPriority(1)  // the name claims the row width first
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .tip(showNamespace ? "\(service.namespace)/\(service.name)" : service.name)
-
-            Text(service.clusterIP == "None" ? "—" : service.clusterIP)
-                .font(.system(size: 11, design: .monospaced))
-                .monospacedDigit()
-                .foregroundStyle(Theme.text2)
-                .lineLimit(1)
-                .truncationMode(.middle)
-                .frame(width: 92, alignment: .trailing)
-
-            Text(service.ports.isEmpty ? "—" : service.ports.map { String($0.port) }.joined(separator: ", "))
-                .font(.system(size: 11, design: .monospaced))
-                .monospacedDigit()
-                .foregroundStyle(Theme.text2)
-                .lineLimit(1)
-                .frame(width: 62, alignment: .trailing)
-        }
-    }
-
-
-
-    private var typeBadge: some View {
-        // "ClusterIP" was being hyphenated across two lines as "Clus-terIP".
-        Text(service.type)
-            .font(.system(size: 10.5, weight: .medium, design: .monospaced))
-            .lineLimit(1)
-            .fixedSize()
-            .foregroundStyle(typeColor)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 3)
-            .background(typeColor.opacity(0.12), in: RoundedRectangle(cornerRadius: 6))
-    }
-
-    private var typeColor: Color {
-        switch service.type.lowercased() {
-        case "loadbalancer": return Theme.memory
-        case "nodeport": return Theme.warn
-        case "clusterip": return Theme.cpu
-        default: return .secondary
+        // A headless service has no address of its own.
+        let address = service.clusterIP == "None" ? "—" : service.clusterIP
+        let ports = service.ports.map { String($0.port) }.joined(separator: ", ")
+        let words = [service.name, showNamespace ? service.namespace : "", service.type,
+                     address == "—" ? "no cluster IP" : address, ports.isEmpty ? "no ports" : "ports \(ports)",
+                     "age \(service.age)"]
+        ListRow(name: service.name, age: service.age, namespace: showNamespace ? service.namespace : nil,
+                columnsWidth: ListMetrics.services,
+                spoken: words.filter { !$0.isEmpty }.joined(separator: ", ")) {
+            RowText(part: "type", text: service.type, width: ListMetrics.serviceType, mayCutFrom: 13)
+            RowText(part: "ip", text: address, mono: true, cut: .middle, width: ListMetrics.clusterIP, mayCutFrom: 16)
+            RowText(part: "ports", text: ports, mono: true, width: ListMetrics.ports, mayCutFrom: 15)
         }
     }
 }

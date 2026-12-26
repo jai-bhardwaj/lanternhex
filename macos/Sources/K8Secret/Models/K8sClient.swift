@@ -513,15 +513,64 @@ struct PodMetrics: Hashable {
         Self.cpuText(cpuMillis)
     }
 
-    /// One way to write a usage, so the same one reads the same on every screen.
+    /// One way to write a usage, so the same one reads the same on every screen:
+    /// "999m", "1.9 cores", "128 cores". It is rounded first and its form chosen
+    /// after that, so 9.96 is "10" and never "10.0".
     static func cpuText(_ millis: Int) -> String {
-        millis >= 1000 ? String(format: "%.1f", Double(millis) / 1000) + " cores" : "\(millis)m"
+        millis >= 1000 ? cpuRowText(millis) + " cores" : cpuRowText(millis)
     }
 
+    /// The same without "cores", for a list row: four characters at most.
+    static func cpuRowText(_ millis: Int) -> String {
+        millis >= 1000 ? short(Double(millis) / 1000) : "\(millis)m"
+    }
+
+    /// "604Ki", "188Mi", "1.5Gi", "16Gi", "1.0Ti": five characters at most.
+    /// From 1000 of a unit on, the next one is used.
     static func memoryText(_ ki: Int) -> String {
-        if ki >= 1024 * 1024 { return String(format: "%.1fGi", Double(ki) / 1024 / 1024) }
-        if ki >= 1024 { return String(format: "%.0fMi", Double(ki) / 1024) }
-        return "\(ki)Ki"
+        if ki < 1000 { return "\(ki)Ki" }
+        let mi = (Double(ki) / 1024).rounded()
+        if mi < 1000 { return String(format: "%.0fMi", mi) }
+        let gi = Double(ki) / 1024 / 1024
+        return gi.rounded() < 1000 ? short(gi) + "Gi" : short(gi / 1024) + "Ti"
+    }
+
+    /// One decimal below 10, none from 10 on.
+    private static func short(_ value: Double) -> String {
+        let tenths = (value * 10).rounded() / 10
+        return String(format: tenths < 10 ? "%.1f" : "%.0f", tenths < 10 ? tenths : value.rounded())
+    }
+
+    /// The reading as exactly as it is known, for the hover text of a rounded one.
+    static func cpuExactText(_ millis: Int) -> String {
+        millis >= 1000 ? trimmed(Double(millis) / 1000, decimals: 3) + " cores" : "\(millis)m"
+    }
+
+    static func memoryExactText(_ ki: Int) -> String {
+        if ki < 1000 { return "\(ki)Ki" }
+        let mi = Double(ki) / 1024
+        if mi < 1000 { return trimmed(mi, decimals: 2) + "Mi" }
+        return mi / 1024 < 1000 ? trimmed(mi / 1024, decimals: 2) + "Gi" : trimmed(mi / 1024 / 1024, decimals: 2) + "Ti"
+    }
+
+    private static func trimmed(_ value: Double, decimals: Int) -> String {
+        var text = String(format: "%.\(decimals)f", value)
+        while text.hasSuffix("0") { text.removeLast() }
+        return text.hasSuffix(".") ? String(text.dropLast()) : text
+    }
+
+    /// "122% of request, 49% of limit", or nil when the pod sets neither.
+    func cpuShare(of pod: K8sPod) -> String? {
+        Self.shareText(request: cpuPercent(pod: pod), limit: cpuLimitPercent(pod: pod))
+    }
+
+    func memoryShare(of pod: K8sPod) -> String? {
+        Self.shareText(request: memPercent(pod: pod), limit: memLimitPercent(pod: pod))
+    }
+
+    private static func shareText(request: Int?, limit: Int?) -> String? {
+        let words = [request.map { "\($0)% of request" }, limit.map { "\($0)% of limit" }].compactMap { $0 }
+        return words.isEmpty ? nil : words.joined(separator: ", ")
     }
 
     var totalMemory: String {

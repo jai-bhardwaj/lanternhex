@@ -174,38 +174,40 @@ struct PaneHeader<Trailing: View>: View {
     }
 
     @ViewBuilder
-    private var subtitleText: some View {
-        let text = Text(subtitle)
+    private func subtitleText(_ words: String) -> some View {
+        let text = Text(verbatim: words)
             .font(.system(size: 13))
             .lineLimit(1)
             .truncationMode(.middle)
         if let changeScope {
             ScopeSubtitleButton(label: text, action: changeScope)
+                .accessibilityLabel(subtitle)
         } else {
             text.foregroundStyle(Theme.text3)
         }
     }
 
+    /// "7 in all" where "7 in all namespaces" has no room beside the title.
+    private var shortSubtitle: String {
+        subtitle.hasSuffix(" in all namespaces") ? String(subtitle.dropLast(11)) : subtitle
+    }
+
     var body: some View {
         // The prototype's `.listhead`: the pane's name is a heading, not a
-        // label — 26px at medium weight, with the count beside it.
-        ViewThatFits(in: .horizontal) {
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
-                titleText
-                subtitleText
-                Spacer(minLength: 4)
-                trailing
+        // label, with the count beside it. Always one line of one height, so
+        // the filter field stands at the same place in every list.
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            titleText.fixedSize()
+            ViewThatFits(in: .horizontal) {
+                subtitleText(subtitle)
+                subtitleText(shortSubtitle)
             }
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(alignment: .firstTextBaseline, spacing: 10) {
-                    titleText
-                    Spacer(minLength: 4)
-                    trailing
-                }
-                subtitleText
-            }
+            .rowPart("subtitle")
+            .frame(maxWidth: .infinity, alignment: .leading)
+            trailing.fixedSize().rowPart("trailing")
         }
-        .padding(.horizontal, 18)
+        .frame(height: 32)
+        .padding(.horizontal, ListMetrics.edge)
         .padding(.top, 20)
         .padding(.bottom, 10)
     }
@@ -263,7 +265,7 @@ struct FilterField: View {
             .onExitCommand {
                 if text.isEmpty { focused = false } else { text = "" }
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, ListMetrics.edge)
             .padding(.bottom, 8)
             .motion(Motion.stateChange, value: focused)
             // ⌘F jumps into the list's filter, as in every Mac list app.
@@ -298,8 +300,8 @@ struct VNextRow: ViewModifier {
                     hovering = true
                 }
             }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 7)
+            .padding(.horizontal, ListMetrics.rowPadding)
+            .padding(.vertical, 9)
             .background {
                 // Prototype selection grammar: sel-row fill + theme-aware
                 // ring; hover is the recessed wash. Rounded 12 like the
@@ -340,8 +342,8 @@ struct FavouriteRow: ViewModifier {
     var inGutter = true
     @State private var hovering = false
 
-    /// Width the star slot takes in list rows; ListColumnHeader matches it.
-    static let gutter: CGFloat = 18
+    /// Width the star slot takes in list rows.
+    static let gutter: CGFloat = ListMetrics.lead
 
     func body(content: Content) -> some View {
         let starred = state.isFavourite(kind, namespace: namespace, name: name)
@@ -643,33 +645,6 @@ struct RolloutBanner: View {
         .accessibilityElement(children: .combine)
         .accessibilityLabel(failure.map { "\(name) rollout failed, \(ready) of \(total) replicas ready. \($0)" }
                             ?? "\(name) \(crashing > 0 ? crashText : "rolling out"), \(ready) of \(total) replicas ready")
-    }
-}
-
-/// The prototype's `.cols`: a muted header over a grid list, so the numbers
-/// beside a name are labelled rather than guessed at.
-struct ListColumnHeader: View {
-    let columns: [(String, CGFloat?)]
-
-    var body: some View {
-        HStack(spacing: 8) {
-            ForEach(Array(columns.enumerated()), id: \.offset) { _, column in
-                if let width = column.1 {
-                    Text(column.0.uppercased())
-                        .frame(width: width, alignment: .trailing)
-                } else {
-                    Text(column.0.uppercased())
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-            }
-        }
-        .font(.system(size: 10, weight: .semibold))
-        .kerning(0.8)
-        .foregroundStyle(Theme.text3)
-        .padding(.horizontal, 16)
-        // Rows start after the favourite star's slot; keep NAME over the names.
-        .padding(.leading, FavouriteRow.gutter)
-        .padding(.bottom, 6)
     }
 }
 

@@ -18,10 +18,9 @@ struct CronJobsListView: View {
                 .favouriteRow(.cronjob, namespace: cj.namespace, name: cj.name)
                 .vnextRow(isSelected: state.selectedCronJob?.id == cj.id)
                 .onTapGesture { state.selectedCronJob = cj }
-                .listRowBackground(Color.clear)
-                .listRowSeparatorTint(Theme.line)
-                .listRowInsets(EdgeInsets(top: 0, leading: 8, bottom: 0, trailing: 8))
+                .resourceListRow()
         }
+        .id(state.listIdentity(isEmpty: state.filteredCronJobs.isEmpty))
         .vnextKeyboardSelection(items: state.filteredCronJobs, selection: $state.selectedCronJob)
         .overlay {
             if state.isInitialLoad {
@@ -48,49 +47,22 @@ struct CronJobRow: View {
     var showNamespace = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 5) {
-            HStack(spacing: 8) {
-                Circle()
-                    .fill(cronJob.suspended ? Theme.warn : (cronJob.lastRunSucceeded ? Theme.ok : Theme.bad))
-                    .frame(width: 8, height: 8)
-                Text(verbatim: ResourceNameText.wrappable(cronJob.name))
-                    .font(.system(size: 12.5, weight: .semibold))
-                    .resourceName(cronJob.name)
-                    .layoutPriority(1)
-                Spacer(minLength: 4)
-                statusPill.fixedSize()
-                Text(cronJob.age)
-                    .font(.system(size: 11))
-                    .foregroundStyle(Theme.text3)
-                    .monospacedDigit()
-                    .fixedSize()
-            }
-            HStack(spacing: 6) {
-                // Namespace leads the second line, as in every other list.
-                if showNamespace { NamespaceBadge(name: cronJob.namespace).fixedSize() }
-                MetricChip(icon: "clock", text: cronJob.schedule, hue: nil, truncates: true)
-                Spacer(minLength: 4)
-                Text("last \(cronJob.lastRun)")
-                    .font(.system(size: 11))
-                    .foregroundStyle(Theme.text2)
-            }
+        let words = [cronJob.name, showNamespace ? cronJob.namespace : "", status.text, cronJob.schedule,
+                     "last run \(cronJob.lastRun)", "age \(cronJob.age)"]
+        ListRow(name: cronJob.name, age: cronJob.age, namespace: showNamespace ? cronJob.namespace : nil,
+                columnsWidth: ListMetrics.cronJobs,
+                spoken: words.filter { !$0.isEmpty }.joined(separator: ", ")) {
+            RowStatus(text: status.text, color: status.color)
+            RowText(part: "schedule", text: cronJob.schedule, mono: true, width: ListMetrics.schedule, mayCutFrom: 20)
+            RowText(part: "lastRun", text: cronJob.lastRun, width: ListMetrics.lastRun,
+                    hint: "Last run: \(cronJob.lastRun)")
         }
-        .padding(.vertical, 3)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(cronJob.name), \(cronJob.schedule), last run \(cronJob.lastRun)\(cronJob.suspended ? ", suspended" : "")")
     }
 
-    @ViewBuilder
-    private var statusPill: some View {
-        if cronJob.suspended {
-            StatusPill(text: "Suspended", color: Theme.warn)
-        } else if cronJob.active > 0 {
-            StatusPill(text: "Running", color: accent, pulses: true)
-        } else if cronJob.lastRunSucceeded {
-            StatusPill(text: "Idle", color: Theme.ok)
-        } else {
-            StatusPill(text: "LastFailed", color: Theme.bad)
-        }
+    private var status: (text: String, color: Color) {
+        if cronJob.suspended { return ("Suspended", Theme.warn) }
+        if cronJob.active > 0 { return ("Running", accent) }
+        return cronJob.lastRunSucceeded ? ("Idle", Theme.ok) : ("Failed", Theme.bad)
     }
 }
 

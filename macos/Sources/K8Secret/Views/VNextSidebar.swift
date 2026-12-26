@@ -235,6 +235,7 @@ struct VNextSidebar: View {
     var markLanded = false
     /// Wide enough for the longest name beside a three-digit count.
     static let expandedWidth: CGFloat = 216
+    static let collapsedWidth: CGFloat = 56
     static let expandedInset: CGFloat = 10
     @State private var flyout = false
     @State private var hoverGen = 0
@@ -248,9 +249,9 @@ struct VNextSidebar: View {
         ZStack(alignment: .topLeading) {
             // Layout slot: reserves rail width only.
             railContent(collapsed: collapsed)
-                .frame(width: collapsed ? 56 : Self.expandedWidth)
+                .frame(width: collapsed ? Self.collapsedWidth : Self.expandedWidth)
         }
-        .frame(width: collapsed ? 56 : Self.expandedWidth)
+        .frame(width: collapsed ? Self.collapsedWidth : Self.expandedWidth)
         .background(alignment: .leading) { zoneWash }
         .overlay(alignment: .trailing) { hairline }
         .overlay(alignment: .topLeading) {

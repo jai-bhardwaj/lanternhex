@@ -155,9 +155,17 @@ final class AppState {
         return failure.reason
     }
 
+    /// A list is a new one, and so opens at its first row, when the cluster,
+    /// the namespace or the kind is another, or when its first rows come in.
+    /// A refresh keeps the identity, and with it the place.
+    func listIdentity(isEmpty: Bool) -> String {
+        [context, allNamespaces ? "" : selectedNamespace?.name ?? "-", selectedResourceType.rawValue, isEmpty ? "empty" : "rows"]
+            .joined(separator: "/")
+    }
+
     /// "12 in payments", or no number at all when the list could not be read.
     func listSubtitle(for type: ResourceType) -> String {
-        let place = allNamespaces ? "across all namespaces" : "in " + (selectedNamespace?.name ?? "—")
+        let place = allNamespaces ? "in all namespaces" : "in " + (selectedNamespace?.name ?? "—")
         return listFailure(for: type) == nil ? "\(loadedCount(for: type)) \(place)" : "not readable \(place)"
     }
 
@@ -2417,12 +2425,12 @@ final class AppState {
 
     /// Summed live CPU/memory across a deployment's pods; nil until metrics
     /// are known, so the UI can simply omit the chips.
-    func aggregateMetrics(of dep: K8sDeployment) -> (cpu: String, mem: String)? {
+    func aggregateMetrics(of dep: K8sDeployment) -> (cpu: String, mem: String, millis: Int, ki: Int)? {
         let ms = pods(of: dep).compactMap { metrics(for: $0) }
         guard !ms.isEmpty else { return nil }
         let millis = ms.reduce(0) { $0 + $1.cpuMillis }
         let ki = ms.reduce(0) { $0 + $1.memoryKi }
-        return (PodMetrics.cpuText(millis), PodMetrics.memoryText(ki))
+        return (PodMetrics.cpuText(millis), PodMetrics.memoryText(ki), millis, ki)
     }
 
     /// The deployment's state as the Overview tells it: one whose pods keep

@@ -18,10 +18,9 @@ struct IngressesListView: View {
                 .favouriteRow(.ingress, namespace: ing.namespace, name: ing.name)
                 .vnextRow(isSelected: state.selectedIngress?.id == ing.id)
                 .onTapGesture { state.selectedIngress = ing }
-                .listRowBackground(Color.clear)
-                .listRowSeparatorTint(Theme.line)
-                .listRowInsets(EdgeInsets(top: 0, leading: 8, bottom: 0, trailing: 8))
+                .resourceListRow()
         }
+        .id(state.listIdentity(isEmpty: state.filteredIngresses.isEmpty))
         .vnextKeyboardSelection(items: state.filteredIngresses, selection: $state.selectedIngress)
         .overlay {
             if state.isInitialLoad {
@@ -47,31 +46,14 @@ struct IngressRow: View {
     var showNamespace = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 5) {
-            HStack(spacing: 8) {
-                Text(verbatim: ResourceNameText.wrappable(ingress.name))
-                    .font(.system(size: 12.5, weight: .semibold))
-                    .resourceName(ingress.name)
-                    .layoutPriority(1)
-                Spacer(minLength: 4)
-                StatusPill(text: ingress.tls ? "TLS" : "no TLS",
-                           color: ingress.tls ? Theme.ok : Theme.warn)
-                    .fixedSize()
-                Text(ingress.age)
-                    .font(.system(size: 11))
-                    .foregroundStyle(Theme.text3)
-                    .monospacedDigit()
-                    .fixedSize()
-            }
-            HStack(spacing: 6) {
-                // Namespace leads the second line, as in every other list.
-                if showNamespace { NamespaceBadge(name: ingress.namespace).fixedSize() }
-                MetricChip(icon: "globe", text: ingress.primaryHost, hue: nil, truncates: true)
-            }
+        let words = [ingress.name, showNamespace ? ingress.namespace : "", "host \(ingress.primaryHost)",
+                     ingress.tls ? "TLS" : "no TLS", "age \(ingress.age)"]
+        ListRow(name: ingress.name, age: ingress.age, namespace: showNamespace ? ingress.namespace : nil,
+                columnsWidth: ListMetrics.ingresses,
+                spoken: words.filter { !$0.isEmpty }.joined(separator: ", ")) {
+            RowStatus(text: ingress.tls ? "TLS" : "No TLS", color: ingress.tls ? Theme.ok : Theme.warn)
+            RowText(part: "host", text: ingress.primaryHost, cut: .middle, width: nil)
         }
-        .padding(.vertical, 3)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(ingress.name), host \(ingress.primaryHost)\(ingress.tls ? ", TLS" : ", no TLS")")
     }
 }
 

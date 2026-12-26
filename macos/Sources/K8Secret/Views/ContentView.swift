@@ -590,7 +590,8 @@ struct ContentView: View {
                     } else {
                         HStack(spacing: 0) {
                             contentColumn
-                                .frame(width: contentWidth < 1120 ? 280 : 320)
+                                .environment(\.listRowsWidth, listWidth - ListMetrics.scroller)
+                                .frame(width: listWidth)
                                 .frame(maxHeight: .infinity, alignment: .top)
                             detailColumn
                                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -619,6 +620,14 @@ struct ContentView: View {
         }
         .toolbar { scopeToolbar }
         .toolbarBackground(.hidden, for: .windowToolbar)
+    }
+
+    private var listWidth: CGFloat {
+        ListMetrics.listWidth(window: contentWidth, sidebar: sidebarWidth)
+    }
+
+    private var sidebarWidth: CGFloat {
+        contentWidth < 980 || state.sidebarCollapsed ? VNextSidebar.collapsedWidth : VNextSidebar.expandedWidth
     }
 
     /// Single-pane resources below ~780pt: the list fills the pane; selecting
@@ -652,6 +661,7 @@ struct ContentView: View {
             .transition(.move(edge: .trailing).combined(with: .opacity))
         } else {
             contentColumn
+                .environment(\.listRowsWidth, contentWidth - sidebarWidth - ListMetrics.scroller)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                 .transition(.move(edge: .leading).combined(with: .opacity))
         }

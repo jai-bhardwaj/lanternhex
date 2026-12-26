@@ -261,6 +261,10 @@ struct PodDetailView: View {
             KVDetailRow(label: "Host IP", value: pod.hostIP.isEmpty ? "—" : pod.hostIP)
             KVDetailRow(label: "Controlled by", value: pod.ownerKind.isEmpty ? "—" : "\(pod.ownerKind)/\(pod.ownerName)")
             KVDetailRow(label: "Age", value: pod.age)
+            // What the list row says only on hover.
+            let m = state.metrics(for: pod)
+            if let share = m?.cpuShare(of: pod) { KVDetailRow(label: "CPU use", value: share) }
+            if let share = m?.memoryShare(of: pod) { KVDetailRow(label: "Memory use", value: share) }
         }
     }
 

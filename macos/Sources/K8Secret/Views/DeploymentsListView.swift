@@ -61,10 +61,9 @@ struct DeploymentsListView: View {
                 .favouriteRow(.deployment, namespace: dep.namespace, name: dep.name)
                 .vnextRow(isSelected: state.selectedDeployment?.id == dep.id)
                 .onTapGesture { state.selectedDeployment = dep }
-                .listRowBackground(Color.clear)
-                .listRowSeparatorTint(Theme.line)
-                .listRowInsets(EdgeInsets(top: 0, leading: 8, bottom: 0, trailing: 8))
+                .resourceListRow()
         }
+        .id(state.listIdentity(isEmpty: state.filteredDeployments.isEmpty))
         .vnextKeyboardSelection(items: state.filteredDeployments, selection: $state.selectedDeployment)
         .overlay {
             if let reason = state.listFailure(for: .deployments) {
@@ -104,49 +103,23 @@ struct DeploymentRow: View {
     var showNamespace = false
 
     var body: some View {
-        // The prototype's two-line anatomy: name + state pill + age, then the
-        // data line — ready-with-check and the image as a neutral chip. The
-        // strategy string moved to the detail pane where it belongs.
-        VStack(alignment: .leading, spacing: 5) {
-            HStack(spacing: 8) {
-                Text(verbatim: ResourceNameText.wrappable(deployment.name))
-                    .font(.system(size: 13, weight: .semibold))
-                    .resourceName(deployment.name)
-                    .layoutPriority(1)
-                Spacer(minLength: 4)
-                statusPill.fixedSize()
-                Text(deployment.age)
-                    .font(.system(size: 11))
-                    .foregroundStyle(Theme.text3)
-                    .monospacedDigit()
-                    .fixedSize()
-            }
-            HStack(spacing: 6) {
-                // The namespace leads the data line, as on Pods, so it no
-                // longer squeezes the name to "loc…oner kube-sy…".
-                if showNamespace { NamespaceBadge(name: deployment.namespace).fixedSize() }
-                // The prototype's data line: live CPU + memory, not the image
-                // (that's SPEC's job in the detail pane).
-                if let agg = state.aggregateMetrics(of: deployment) {
-                    MetricChip(icon: "cpu", text: agg.cpu, hue: Theme.cpu)
-                    MetricChip(icon: "memorychip", text: agg.mem, hue: Theme.memory)
-                } else if deployment.replicas == 0, deployment.readyReplicas == 0 {
-                    // Said only when nothing runs. Without a reading, say nothing.
-                    MetricChip(icon: "moon.zzz", text: "no usage", hue: nil)
-                }
-                Spacer(minLength: 4)
-                HStack(spacing: 3) {
-                    Text(verbatim: "\(deployment.readyReplicas)/\(deployment.replicas)")
-                    if deployment.readyReplicas == deployment.replicas && deployment.replicas > 0 {
-                        Image(systemName: "checkmark").font(.system(size: 9, weight: .bold))
-                    }
-                }
-                .font(.system(size: 11, weight: .semibold, design: .monospaced))
-                .foregroundStyle(deployment.readyReplicas == deployment.replicas && deployment.replicas > 0
-                                 ? Theme.ok : (deployment.replicas == 0 ? Theme.text3 : Theme.warn))
-            }
+        let usage = state.aggregateMetrics(of: deployment)
+        ListRow(name: deployment.name, age: deployment.age, namespace: showNamespace ? deployment.namespace : nil,
+                columnsWidth: ListMetrics.deployments, spoken: spoken(cpu: usage?.cpu, memory: usage?.mem)) {
+            RowStatus(text: status.text, color: status.color)
+            RowNumber(part: "ready", text: "\(deployment.readyReplicas)/\(deployment.replicas)",
+                      color: deployment.replicas == 0 ? Theme.text3
+                             : (deployment.readyReplicas == deployment.replicas ? Theme.ok : Theme.warn),
+                      width: ListMetrics.replicas)
+            // Live CPU and memory, not the image: that is the detail pane's.
+            // Without a reading the columns stay empty.
+            RowNumber(part: "cpu", text: usage.map { PodMetrics.cpuRowText($0.millis) } ?? "", icon: "cpu",
+                      color: Theme.cpu, width: ListMetrics.cpu,
+                      hint: usage.map { PodMetrics.cpuExactText($0.millis) } ?? "")
+            RowNumber(part: "memory", text: usage?.mem ?? "", icon: "memorychip",
+                      color: Theme.memory, width: ListMetrics.memory,
+                      hint: usage.map { PodMetrics.memoryExactText($0.ki) } ?? "")
         }
-        .padding(.vertical, 3)
         // Mid-rollout: the prototype's progress minibar, drawn over the row's
         // bottom edge. As a third line it made a rolling row taller than the
         // rest, and the list jumped when a rollout began or finished.
@@ -160,7 +133,7 @@ struct DeploymentRow: View {
                     }
                 }
                 .frame(height: 2)
-                .offset(y: 4)
+                .offset(y: 5)
                 // The prototype's `transition: width .5s ease` — a poll's step
                 // becomes a move, not a jump.
                 .motion(Motion.progress, value: deployment.readyReplicas)
@@ -168,16 +141,22 @@ struct DeploymentRow: View {
         }
     }
 
-    @ViewBuilder
-    private var statusPill: some View {
+    private var status: (text: String, color: Color) {
         switch state.status(of: deployment) {
-        case .running: StatusPill(text: "Running", color: Theme.ok)
-        case .updating: StatusPill(text: "Rolling", color: accent, pulses: true)
-        case .failed: StatusPill(text: "Failed", color: Theme.bad)
-        case .scaled: StatusPill(text: "Stopped", color: Theme.warn)
-        case .crashLooping: StatusPill(text: "CrashLoop", color: Theme.bad)
-        case .degraded: StatusPill(text: "Degraded", color: Theme.bad)
+        case .running: ("Running", Theme.ok)
+        case .updating: ("Rolling", accent)
+        case .failed: ("Failed", Theme.bad)
+        case .scaled: ("Stopped", Theme.warn)
+        case .crashLooping: ("CrashLoop", Theme.bad)
+        case .degraded: ("Degraded", Theme.bad)
         }
     }
 
+    private func spoken(cpu: String?, memory: String?) -> String {
+        var words = [deployment.name]
+        if showNamespace { words.append(deployment.namespace) }
+        words += [status.text, "\(deployment.readyReplicas) of \(deployment.replicas) ready"]
+        if let cpu, let memory { words += ["CPU \(cpu)", "memory \(memory)"] }
+        return (words + ["age \(deployment.age)"]).joined(separator: ", ")
+    }
 }

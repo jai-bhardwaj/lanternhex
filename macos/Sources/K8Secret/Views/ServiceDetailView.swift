@@ -391,6 +391,8 @@ struct ServiceDetailView: View {
             Text(value)
                 .font(.system(size: 12, weight: .semibold, design: .monospaced))
                 .foregroundStyle(color)
+                .lineLimit(1)
+                .fixedSize()
             Text(label)
                 .font(.system(size: 10.5, design: .monospaced))
                 .foregroundStyle(Theme.text3)
