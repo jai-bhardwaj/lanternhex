@@ -20,11 +20,7 @@ struct DeploymentDetailView: View {
                 // list this sat beside "No Deployments" telling the user to choose
                 // from nothing — two placeholders contradicting each other.
                 if !state.deployments.isEmpty {
-                    ContentUnavailableView {
-                        Label("Select a Deployment", systemImage: "shippingbox")
-                    } description: {
-                        Text("Choose a deployment to view its details.")
-                    }
+                    NothingSelected(type: .deployments)
                 } else {
                     Color.clear
                 }
@@ -102,10 +98,7 @@ struct DeploymentDetailView: View {
 
     @ViewBuilder
     private var eventsBlock: some View {
-        if !state.events.isEmpty {
-            Divider()
-            eventsSection
-        }
+        if !state.events.isEmpty { eventsSection }
     }
 
     /// A rollout the cluster is doing on its own — same banner, nothing to
@@ -551,15 +544,16 @@ struct EventsSectionView: View {
                 Text(event.message)
                     .font(.system(size: 11, design: .monospaced))
                     .foregroundStyle(Theme.text2)
-                    .lineLimit(3)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .rowPart("event message")
             }
-
-            Spacer()
+            .frame(maxWidth: .infinity, alignment: .leading)
 
             if let last = event.lastSeen {
                 Text(formatAge(last))
                     .font(.system(size: 10.5, design: .monospaced))
                     .foregroundStyle(Theme.text3)
+                    .fixedSize()
             }
         }
         .padding(8)
@@ -591,7 +585,10 @@ struct FlowLayout: Layout {
     }
 
     private func arrange(proposal: ProposedViewSize, subviews: Subviews) -> (size: CGSize, positions: [CGPoint]) {
-        let maxWidth = proposal.width ?? .infinity
+        // No width offered: one line. The size it answers is always finite,
+        // because a view that calls itself infinitely wide stops the app later.
+        let maxWidth = proposal.width.map { $0.isNaN ? .infinity : $0 } ?? .infinity
+        var widest: CGFloat = 0
         var positions: [CGPoint] = []
         var x: CGFloat = 0
         var y: CGFloat = 0
@@ -605,10 +602,11 @@ struct FlowLayout: Layout {
                 rowHeight = 0
             }
             positions.append(CGPoint(x: x, y: y))
+            widest = max(widest, x + size.width)
             rowHeight = max(rowHeight, size.height)
             x += size.width + spacing
         }
 
-        return (CGSize(width: maxWidth, height: y + rowHeight), positions)
+        return (CGSize(width: maxWidth.isFinite ? max(0, maxWidth) : widest, height: y + rowHeight), positions)
     }
 }

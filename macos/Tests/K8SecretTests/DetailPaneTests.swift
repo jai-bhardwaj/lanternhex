@@ -148,7 +148,12 @@ final class DetailPaneTests: XCTestCase {
     }
 
     private func checkCards(_ parts: [String: RowPartMeter.Reading], from left: CGFloat, to right: CGFloat, _ place: String) throws {
-        let cards = parts.filter { $0.key.hasPrefix("card ") }.map(\.value.frame)
+        // A cron job's schedule has a row of its own, above the grid.
+        if let schedule = parts["card Schedule"]?.frame {
+            XCTAssertEqual(schedule.minX, left, accuracy: 0.6, "\(place): schedule")
+            XCTAssertEqual(schedule.maxX, right, accuracy: 0.6, "\(place): schedule")
+        }
+        let cards = parts.filter { $0.key.hasPrefix("card ") && $0.key != "card Schedule" }.map(\.value.frame)
         guard !cards.isEmpty else { return }
         let rows = Dictionary(grouping: cards) { $0.minY.rounded() }.sorted { $0.key < $1.key }.map { $0.value.sorted { $0.minX < $1.minX } }
         for (i, row) in rows.enumerated() {

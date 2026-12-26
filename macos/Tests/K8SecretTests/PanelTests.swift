@@ -323,4 +323,111 @@ final class PanelTests: XCTestCase {
             XCTAssertEqual(text.frame.width, size.width, accuracy: 20, "\(size): the lines wrap inside the pane")
         }
     }
+
+    // MARK: - The other detail panes
+
+    func testTheRolloutBannerCutsOnlyTheName() async throws {
+        let long = "checkout-payment-reconciliation-worker-europe-north-canary-blue"
+        let reason = "ReplicaSet \"checkout-payment-5d8f\" has timed out progressing after 600 seconds."
+        for width in [300, 436, 560, 900] as [CGFloat] {
+            for (name, failure, crashing) in [("web", nil, 0), (long, nil, 0), (long, nil, 3), (long, reason, 0)] as [(String, String?, Int)] {
+                let state = AppState()
+                let banner = RolloutBanner(name: name, ready: 0, total: 1000, failure: failure, crashing: crashing, onDismiss: {})
+                let parts = try await measure(banner, state, CGSize(width: width, height: 200), until: "rollout sentence")
+                let place = "\(width), \(name), \(failure ?? "\(crashing)")"
+                let text = try XCTUnwrap(parts["rollout sentence"], place)
+                XCTAssertLessThanOrEqual(text.frame.maxX, width - 14, place)
+                // Whole: as much area as the one-line text needs, never one short line.
+                XCTAssertGreaterThanOrEqual(text.frame.width * text.frame.height, text.whole.width * 15 * 0.98, place)
+                XCTAssertLessThan(try XCTUnwrap(parts["rollout name"], place).frame.height, 18, place)
+            }
+        }
+    }
+
+    func testTheScheduleIsNeverCutAndHasItsOwnRow() async throws {
+        for width in [318, 436, 596, 1040] as [CGFloat] {
+            for schedule in ["@daily", "15,45 8-18/2 1-7,15-21 * 1-5", (0..<30).map { "\($0 * 2)" }.joined(separator: ",") + " * * * *"] {
+                let state = AppState()
+                state.selectedCronJob = K8sCronJob(id: "n/c", name: "c", namespace: "n", schedule: schedule, suspended: false, active: 0,
+                                                   lastScheduleTime: nil, lastSuccessfulTime: nil, createdAt: Date(), timeZone: nil)
+                let parts = try await measure(CronJobDetailView(), state, CGSize(width: width, height: 900), until: "card Age")
+                let card = try XCTUnwrap(parts["card Schedule"]).frame
+                XCTAssertEqual(card.minX, 24, accuracy: 0.6)
+                XCTAssertEqual(card.maxX, width - 24, accuracy: 0.6)
+                // About 11.1 for each letter of the fixed-width font at 19.
+                let lines = (CGFloat(schedule.count) * 11.1 / (card.width - 36)).rounded(.up)
+                XCTAssertGreaterThanOrEqual(card.height, max(78, 45 + lines * 21), "\(width), \(schedule.count) letters")
+                XCTAssertGreaterThanOrEqual(try XCTUnwrap(parts["card Last run"]).frame.minY, card.maxY + 9.4)
+            }
+        }
+    }
+
+    func testAnIngressPutsEveryRowIntoThreeColumns() async throws {
+        let long = "checkout-payment-reconciliation-worker-europe-north-canary-blue"
+        for width in [318, 436, 596, 1040] as [CGFloat] {
+            let state = AppState()
+            state.selectedIngress = K8sIngress(id: "n/i", name: "i", namespace: "n", className: "nginx", rules: [
+                .init(host: "shop.example", path: "/", serviceName: "web", servicePort: 80),
+                .init(host: "\(long).shop.example", path: "/a/very/long/path/to/one/thing/that/nobody/reads", serviceName: long, servicePort: 65535),
+            ], tlsHosts: [], createdAt: Date())
+            let parts = try await measure(IngressDetailView(), state, CGSize(width: width, height: 700), until: "backend 1")
+            let columns = PathColumns.widths(width - 48)
+            for row in 0...1 {
+                let host = try XCTUnwrap(parts["host \(row)"]).frame
+                let path = try XCTUnwrap(parts["path \(row)"]).frame
+                let service = try XCTUnwrap(parts["backend \(row)"]).frame
+                XCTAssertEqual(host.minX, 24, accuracy: 0.6, "\(width)")
+                XCTAssertEqual(path.minX, 24 + columns[0] + PathColumns.gap, accuracy: 0.6, "\(width)")
+                XCTAssertEqual(service.maxX, width - 24, accuracy: 0.6, "\(width)")
+                XCTAssertLessThanOrEqual(host.width, columns[0] + 0.6)
+                XCTAssertLessThanOrEqual(path.width, columns[1] + 0.6)
+                XCTAssertLessThanOrEqual(service.width, columns[2] + 0.6)
+                XCTAssertLessThan(max(host.height, path.height, service.height), 24, "\(width): one line")
+            }
+        }
+    }
+
+    func testAnEventsMessageIsWholeAndNothingStandsAboveTheHeading() async throws {
+        let message = String(repeating: "Readiness probe failed: context deadline exceeded. ", count: 12)
+        let state = AppState()
+        state.events = [K8sEvent(id: "e", type: "Warning", reason: "Unhealthy", message: message, count: 42, firstSeen: nil, lastSeen: Date(), source: "kubelet")]
+        let parts = try await measure(EventsSectionView(), state, CGSize(width: 430, height: 900), until: "event message")
+        let text = try XCTUnwrap(parts["event message"])
+        XCTAssertGreaterThanOrEqual(text.frame.width * text.frame.height, text.whole.width * 13 * 0.98)
+    }
+
+    func testNothingSelectedStandsInTheMiddle() async throws {
+        for size in [CGSize(width: 436, height: 600), .init(width: 900, height: 800)] {
+            for type in ResourceType.allCases {
+                let parts = try await measure(NothingSelected(type: type), AppState(), size, until: "nothing selected")
+                let block = try XCTUnwrap(parts["nothing selected"]).frame
+                XCTAssertEqual(block.midX, size.width / 2, accuracy: 1, "\(type)")
+                XCTAssertEqual(block.midY, size.height / 2, accuracy: 1, "\(type)")
+                XCTAssertLessThan(block.height, 200)
+            }
+        }
+    }
+
+    // MARK: - Widths SwiftUI may offer
+
+    /// A layout that answers with an infinite or impossible size stops the app.
+    func testNoLayoutOfOursAnswersWithAnImpossibleSize() {
+        func sizes<L: Layout>(_ layout: L, _ name: String) {
+            let view = NSHostingView(rootView: layout { ForEach(0..<3, id: \.self) { Text("part \($0)") } })
+            for width in [0, 1, 40, 5000, 1e9, CGFloat.greatestFiniteMagnitude] as [CGFloat] {
+                view.frame = CGRect(x: 0, y: 0, width: min(width, 20000), height: 100)
+                view.layoutSubtreeIfNeeded()
+            }
+            let fit = view.fittingSize
+            XCTAssertTrue(fit.width.isFinite && fit.height.isFinite && fit.width >= 0 && fit.width < 5000, "\(name): \(fit)")
+        }
+        sizes(FlowLayout(), "FlowLayout")
+        sizes(FlowLine(), "FlowLine")
+        sizes(KVColumns(), "KVColumns")
+        sizes(PathColumns(), "PathColumns")
+        sizes(StatGrid(), "StatGrid")
+        for width in [-100, 0, 1, .nan, .infinity] as [CGFloat] {
+            XCTAssertTrue(PathColumns.widths(width).allSatisfy { $0.isFinite && $0 >= 0 }, "\(width)")
+        }
+    }
 }

@@ -101,11 +101,7 @@ struct CronJobDetailView: View {
             }
             .navigationTitle(cj.name)
         } else {
-            ContentUnavailableView {
-                Label("No CronJob Selected", systemImage: "clock")
-            } description: {
-                Text("Choose a cronjob to see its schedule and trigger runs.")
-            }
+            NothingSelected(type: .cronjobs)
         }
     }
 
@@ -124,9 +120,9 @@ struct CronJobDetailView: View {
     }
 
     private func statGrid(_ cj: K8sCronJob) -> some View {
+        VStack(spacing: 10) {
+        StatCard(label: "Schedule", value: cj.schedule, mono: true, wraps: true)
         StatGrid {
-            StatCard(label: "Schedule", value: cj.schedule, mono: true)
-                .tip(cj.schedule)
             StatCard(label: "Last run", value: cj.lastRun,
                      valueColor: cj.lastRunSucceeded ? nil : Theme.bad)
             // The zone is said when it is our assumption, not the cluster's word.
@@ -136,6 +132,7 @@ struct CronJobDetailView: View {
                      ?? "The cron job names no time zone, so its schedule is read as UTC")
             StatCard(label: "Active now", value: "\(cj.active)")
             StatCard(label: "Age", value: cj.age)
+        }
         }
     }
 

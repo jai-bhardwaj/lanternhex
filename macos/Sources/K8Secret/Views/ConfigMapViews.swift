@@ -175,6 +175,7 @@ struct ConfigMapDetailView: View {
                     }
                     .listStyle(.plain)
                     .scrollContentBackground(.hidden)
+                    .padding(.top, 8)
                 }
             }
             .navigationTitle(cm.name)
@@ -196,11 +197,7 @@ struct ConfigMapDetailView: View {
                     .tooltipHost()
             }
         } else {
-            ContentUnavailableView {
-                Label("No ConfigMap Selected", systemImage: "slider.horizontal.3")
-            } description: {
-                Text("Choose a configmap to view and edit its data.")
-            }
+            NothingSelected(type: .configmaps)
         }
     }
 

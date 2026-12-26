@@ -28,7 +28,7 @@ struct DetailHeader<Status: View, Actions: View>: View {
                 }
                 VStack(alignment: .leading, spacing: 10) {
                     info
-                    buttons
+                    if Actions.self != EmptyView.self { buttons }
                 }
             }
         }

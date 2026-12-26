@@ -113,6 +113,11 @@ struct StatCard: View {
     var suffix: String? = nil
     var mono = false
     var valueColor: Color? = nil
+    /// A value that must never be cut: it breaks into lines and the card grows.
+    var wraps = false
+
+    /// A long list of minutes has no spaces; it may also break after a comma.
+    private var shown: String { wraps ? value.replacingOccurrences(of: ",", with: ",\u{200B}") : value }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
@@ -123,7 +128,7 @@ struct StatCard: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.85)
             Spacer(minLength: 4)
-            (Text(value)
+            (Text(shown)
                 .font(.system(size: 19, weight: .bold, design: mono ? .monospaced : .default))
                 .foregroundStyle(valueColor ?? Theme.text)
              + Text(suffix ?? "")
@@ -131,13 +136,14 @@ struct StatCard: View {
                 .foregroundStyle(Theme.text3))
                 .kerning(-0.3)
                 .monospacedDigit()
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
+                .lineLimit(wraps ? nil : 1)
+                .minimumScaleFactor(wraps ? 1 : 0.7)
+                .fixedSize(horizontal: false, vertical: wraps)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 18)
         .padding(.vertical, 15)
-        .frame(height: Self.height)
+        .frame(minHeight: Self.height, maxHeight: wraps ? nil : Self.height)
         // No border: the prototype's stat is a raised pane on the canvas, and
         // a hairline around it turned it into a box.
         .background(Theme.raised, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
@@ -606,27 +612,45 @@ struct RolloutBanner: View {
     private var accent: Color { failure == nil && crashing == 0 ? clusterAccent : Theme.bad }
     private var crashText: String { "\(crashing) pod\(crashing == 1 ? "" : "s") crash-looping" }
 
+    private var sentence: String {
+        if let failure { return "Rollout failed, \(ready) of \(total) replicas ready. \(failure)" }
+        if crashing > 0 { return "\(crashText), \(ready) of \(total) replicas ready" }
+        return "Rolling out, \(ready) of \(total) replicas ready"
+    }
+
+    private var nameText: some View {
+        Text(verbatim: name).bold()
+            .lineLimit(1)
+            .truncationMode(.middle)
+            .tip(name)
+            .rowPart("rollout name")
+    }
+
+    private var sentenceText: some View {
+        Text(sentence).rowPart("rollout sentence")
+    }
+
     var body: some View {
         HStack(spacing: 10) {
             ProgressRing(fraction: fraction)
                 .environment(\.clusterAccent, accent)
 
-            Group {
-                if let failure {
-                    Text(name).bold() + Text(" rollout failed — \(ready) of \(total) replicas ready. \(failure)")
-                } else if crashing > 0 {
-                    Text(name).bold() + Text(" — \(crashText), \(ready) of \(total) replicas ready")
-                } else {
-                    Text(name).bold() + Text(" rolling out — \(ready) of \(total) replicas ready")
+            // Beside each other when both are whole; otherwise the sentence has
+            // its own lines. Only the name is ever cut.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) {
+                    nameText
+                    sentenceText
+                }
+                .fixedSize()
+                VStack(alignment: .leading, spacing: 2) {
+                    nameText
+                    sentenceText.fixedSize(horizontal: false, vertical: true)
                 }
             }
             .font(.system(size: 12.5))
             .foregroundStyle(Theme.text)
-            .lineLimit(failure == nil ? 1 : 2)
-            .truncationMode(.middle)
-            .tip(failure ?? "")
-
-            Spacer(minLength: 8)
+            .frame(maxWidth: .infinity, alignment: .leading)
 
             Group {
                 if failure != nil {
@@ -641,6 +665,7 @@ struct RolloutBanner: View {
             .font(.system(size: 12.5, weight: .bold))
             .monospacedDigit()
             .foregroundStyle(accent)
+            .fixedSize()
 
             if let onDismiss {
                 Button(action: onDismiss) {
@@ -769,5 +794,34 @@ struct FitOrScroll<Content: View>: View {
             content
             ScrollView { content }
         }
+    }
+}
+
+/// A detail pane with nothing chosen: in the middle of the pane, in one
+/// wording for every kind.
+struct NothingSelected: View {
+    let type: ResourceType
+
+    static func title(_ type: ResourceType) -> String {
+        switch type {
+        case .deployments: "Select a deployment"
+        case .pods: "Select a pod"
+        case .cronjobs: "Select a CronJob"
+        case .services: "Select a service"
+        case .ingresses: "Select an ingress"
+        case .secrets: "Select a secret"
+        case .configmaps: "Select a ConfigMap"
+        }
+    }
+
+    var body: some View {
+        ContentUnavailableView {
+            Label(Self.title(type), systemImage: type.icon)
+        } description: {
+            Text("Choose one from the list to see its details.")
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .rowPart("nothing selected")
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }

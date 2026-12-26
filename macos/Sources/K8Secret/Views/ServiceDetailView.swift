@@ -12,11 +12,7 @@ struct ServiceDetailView: View {
                 // list this sat beside "No Services" telling the user to choose
                 // from nothing — two placeholders contradicting each other.
                 if !state.services.isEmpty {
-                    ContentUnavailableView {
-                        Label("Select a Service", systemImage: "network")
-                    } description: {
-                        Text("Choose a service to view its details.")
-                    }
+                    NothingSelected(type: .services)
                 } else {
                     Color.clear
                 }

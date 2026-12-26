@@ -19,11 +19,7 @@ struct SecretDetailView: View {
                 // list this sat beside "No Secrets" telling the user to choose
                 // from nothing — two placeholders contradicting each other.
                 if !state.secrets.isEmpty {
-                    ContentUnavailableView {
-                        Label("Select a Secret", systemImage: "key")
-                    } description: {
-                        Text("Choose a secret to view and edit its data.")
-                    }
+                    NothingSelected(type: .secrets)
                 } else {
                     Color.clear
                 }

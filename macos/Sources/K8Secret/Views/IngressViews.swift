@@ -102,11 +102,7 @@ struct IngressDetailView: View {
             }
             .navigationTitle(ing.name)
         } else {
-            ContentUnavailableView {
-                Label("No Ingress Selected", systemImage: "globe")
-            } description: {
-                Text("Choose an ingress to see its hosts and paths.")
-            }
+            NothingSelected(type: .ingresses)
         }
     }
 
@@ -123,9 +119,9 @@ struct IngressDetailView: View {
 
     private func pathsTable(_ ing: K8sIngress) -> some View {
         VStack(spacing: 0) {
-            HStack(spacing: 12) {
-                Text("HOST").frame(maxWidth: 200, alignment: .leading)
-                Text("PATH").frame(maxWidth: .infinity, alignment: .leading)
+            PathColumns {
+                Text("HOST")
+                Text("PATH")
                 Text("SERVICE")
             }
             .font(.system(size: 10.5, weight: .semibold))
@@ -134,16 +130,20 @@ struct IngressDetailView: View {
             .padding(.bottom, 6)
             ForEach(Array(ing.rules.enumerated()), id: \.offset) { i, rule in
                 if i > 0 { Divider() }
-                HStack(spacing: 12) {
-                    Text(rule.host)
+                PathColumns {
+                    Text(verbatim: rule.host)
                         .font(.system(size: 11, design: .monospaced))
                         .foregroundStyle(Theme.text2)
                         .lineLimit(1)
-                    Text(rule.path)
-                        .lineLimit(1)
                         .truncationMode(.middle)
+                        .tip(rule.host)
+                        .rowPart("host \(i)")
+                    Text(verbatim: rule.path)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
                         .font(.system(size: 11, weight: .semibold, design: .monospaced))
-                    Spacer()
+                        .tip(rule.path)
+                        .rowPart("path \(i)")
                     // The backend service is a link, not a label: routing
                     // questions end at the service, so take the user there.
                     Button {
@@ -155,7 +155,8 @@ struct IngressDetailView: View {
                             .truncationMode(.middle)
                     }
                     .buttonStyle(Theme.ChipButton())
-                    .tip("Open service \(rule.serviceName)")
+                    .tip("Open service \(rule.serviceName), port \(String(rule.servicePort))")
+                    .rowPart("backend \(i)")
                 }
                 .padding(.vertical, 7)
             }
@@ -182,6 +183,39 @@ struct IngressDetailView: View {
             } else {
                 state.showToast("Service \(name) isn't in the current namespace scope", isError: true)
             }
+        }
+    }
+}
+
+/// The three columns of an ingress's paths, the same for headings and rows:
+/// the service at the right with 30 %, the path 25 %, the host the rest.
+struct PathColumns: Layout {
+    static let gap: CGFloat = 12
+
+    static func widths(_ width: CGFloat) -> [CGFloat] {
+        guard width.isFinite, width > 2 * gap else { return [0, 0, 0] }
+        let path = width * 0.25, service = width * 0.30
+        return [max(0, width - path - service - 2 * gap), path, service]
+    }
+
+    private func full(_ proposal: ProposedViewSize) -> CGFloat {
+        guard let width = proposal.width, width.isFinite else { return 480 }
+        return max(0, width)
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = full(proposal)
+        let height = zip(subviews, Self.widths(width)).map { $0.sizeThatFits(ProposedViewSize(width: $1, height: nil)).height }.max() ?? 0
+        return CGSize(width: width, height: height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var x = bounds.minX
+        for (i, (part, width)) in zip(subviews, Self.widths(bounds.width)).enumerated() {
+            let last = i == 2
+            part.place(at: CGPoint(x: last ? bounds.maxX : x, y: bounds.midY), anchor: last ? .trailing : .leading,
+                       proposal: ProposedViewSize(width: width, height: nil))
+            x += width + Self.gap
         }
     }
 }

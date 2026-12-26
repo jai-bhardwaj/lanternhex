@@ -17,11 +17,7 @@ struct PodDetailView: View {
                 // list this sat beside "No Pods" telling the user to choose
                 // from nothing — two placeholders contradicting each other.
                 if !state.pods.isEmpty {
-                    ContentUnavailableView {
-                        Label("Select a Pod", systemImage: "circle.hexagongrid")
-                    } description: {
-                        Text("Choose a pod to view its details and logs.")
-                    }
+                    NothingSelected(type: .pods)
                 } else {
                     Color.clear
                 }
@@ -93,10 +89,7 @@ struct PodDetailView: View {
 
     @ViewBuilder
     private var eventsBlock: some View {
-        if !state.events.isEmpty {
-            Divider()
-            eventsSection
-        }
+        if !state.events.isEmpty { eventsSection }
     }
 
     // MARK: - Sections
