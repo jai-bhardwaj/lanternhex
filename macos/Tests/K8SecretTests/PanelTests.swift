@@ -31,14 +31,12 @@ final class PanelTests: XCTestCase {
             for (count, message) in [(1, "HTTP 401: Unauthorized"), (12, String(repeating: "exec: aws failed with a long reason. ", count: 30))] {
                 let state = AppState()
                 state.context = "prod-eu"
-                state.availableContexts = [Self.longCluster] + (1..<count).map { "cluster-\($0)" }
+                state.availableContexts = [Self.longCluster] + (1..<count).map { "\(Self.longCluster)-\($0)" }
                 let place = "\(size), \(count) clusters"
                 let parts = try await measure(DisconnectedView(message: message), state, size, until: "retry")
                 let retry = try XCTUnwrap(parts["retry"], place).frame
                 XCTAssertGreaterThanOrEqual(retry.minY, 24, place)
                 XCTAssertLessThanOrEqual(retry.maxY, size.height - 23.4, "\(place): Retry is whole")
-                let name = try XCTUnwrap(parts["cluster \(Self.longCluster)"], place).frame
-                XCTAssertLessThan(name.height, 18, "\(place): a cluster's name has one line")
                 let boxes = parts.filter { $0.key.hasPrefix("box ") }
                 XCTAssertEqual(boxes.count, 3, place)
                 for (box, r) in boxes {
@@ -179,8 +177,8 @@ final class PanelTests: XCTestCase {
     }
 
     /// The height a text needs at a width when nothing of it is left out.
-    private func height(_ text: String, size: CGFloat, weight: Font.Weight, width: CGFloat) -> CGFloat {
-        NSHostingController(rootView: Text(verbatim: ResourceNameText.wrappable(text)).font(.system(size: size, weight: weight))
+    private func height(_ text: String, _ font: Font, width: CGFloat) -> CGFloat {
+        NSHostingController(rootView: Text(verbatim: ResourceNameText.wrappable(text)).font(font)
             .lineLimit(nil).fixedSize(horizontal: false, vertical: true)).sizeThatFits(in: CGSize(width: width, height: 10_000)).height
     }
 
@@ -199,14 +197,33 @@ final class PanelTests: XCTestCase {
             let welcome = try await measure(FirstRunView(contexts: long + ["lab"], onPick: { _ in }, onSkip: {})
                 .padding(Theme.panelMargin).frame(width: space.width, height: space.height), state, space, until: "cluster lab")
             let list = try await measure(ClusterSwitcherPanel(), state, space, until: "cluster lab")
-            for (parts, font, place) in [(welcome, 13.5, "Welcome"), (list, 12.5, "list")] as [([String: RowPartMeter.Reading], CGFloat, String)] {
+            let error = try await measure(DisconnectedView(message: "HTTP 401: Unauthorized"), state, space, until: "cluster lab")
+            XCTAssertLessThanOrEqual(try XCTUnwrap(error["retry"]).frame.maxY, space.height - 23.4, "\(size): Retry stays in sight")
+            // The window "Open a Cluster" and the jump list, which leaves out the current cluster.
+            let cards = try await measure(VStack { ForEach(long + ["lab"], id: \.self) { name in
+                ContextCardRow(card: .init(id: name, server: "127.0.0.1:1", tint: .ocean), isCurrent: name == long[0]) {}
+            } }, state, CGSize(width: 424, height: 700), until: "cluster lab")
+            var jump: [String: RowPartMeter.Reading] = [:]
+            for name in long.dropFirst() + ["lab"] {
+                let one = AppState()
+                one.context = long[0]
+                one.availableContexts = [long[0], name]
+                jump.merge(try await measure(CommandPaletteView(), one, space, until: "cluster \(name)")) { a, _ in a }
+            }
+            let places: [([String: RowPartMeter.Reading], Font, String)] = [
+                (welcome, .system(size: 13.5, weight: .semibold), "Welcome"), (list, .system(size: 12.5), "list"),
+                (error, .system(size: 12, weight: .medium, design: .monospaced), "error page"),
+                (cards, .system(size: 13.5, weight: .semibold), "Open a Cluster"), (jump, .body, "jump list"),
+            ]
+            for (parts, font, place) in places {
                 let one = try XCTUnwrap(parts["cluster lab"], "\(place) \(size)").frame.height
                 XCTAssertLessThan(one, 20, "\(place): a short name has one line")
-                for name in long {
+                for name in place == "jump list" ? Array(long.dropFirst()) : long {
                     let f = try XCTUnwrap(parts["cluster \(name)"], "\(place) \(size): \(name)").frame
-                    let bold = place == "Welcome" || name == state.context
+                    let shown = place == "jump list" ? "Switch cluster → \(name)" : name
+                    let bold = place == "list" && name == state.context
                     XCTAssertGreaterThan(f.height, one * 1.8, "\(place) \(size): \(name) goes on below")
-                    XCTAssertGreaterThanOrEqual(f.height, height(name, size: font, weight: bold ? .semibold : .regular, width: f.width) - 1,
+                    XCTAssertGreaterThanOrEqual(f.height, height(shown, bold ? font.weight(.semibold) : font, width: f.width) - 1,
                                                 "\(place) \(size): \(name) is whole")
                 }
             }
@@ -597,9 +614,9 @@ final class PanelTests: XCTestCase {
         XCTAssertEqual(text.frame.width, text.whole.width, accuracy: 0.6)
     }
 
-    func testEveryClusterCardHasOneHeight() async throws {
+    func testEveryClusterCardOfOneLineHasOneHeight() async throws {
         var heights: Set<CGFloat> = []
-        for (name, server, current) in [("lab", "127.0.0.1:1", false), (Self.longCluster, "ABCDEF0123456789.gr7.eu-west-1.eks.example", true), ("bare", "", false)] {
+        for (name, server, current) in [("lab", "127.0.0.1:1", false), ("prod-eu", "ABCDEF0123456789.gr7.eu-west-1.eks.example", true), ("bare", "", false)] {
             let row = ContextCardRow(card: .init(id: name, server: server, tint: .ocean), isCurrent: current) {}
             let parts = try await measure(row, AppState(), CGSize(width: 424, height: 120), until: "card ")
             heights.insert(try XCTUnwrap(parts["card \(name)"]).frame.height.rounded())

@@ -82,12 +82,9 @@ struct DisconnectedView: View {
                                         .foregroundStyle(Theme.text2)
                                         .frame(width: 20)
 
-                                    Text(verbatim: ctx)
+                                    Text(verbatim: ResourceNameText.wrappable(ctx))
                                         .font(.system(size: 12, weight: .medium, design: .monospaced))
-                                        .lineLimit(1)
-                                        .truncationMode(.middle)
-                                        .rowPart("cluster \(ctx)")
-                                        .tip(ctx)
+                                        .wholeClusterName(ctx)
                                         .frame(maxWidth: .infinity, alignment: .leading)
 
                                     Image(systemName: "arrow.right.circle")

@@ -220,11 +220,10 @@ struct ContextCardRow: View {
                     .shadow(color: card.tint.color.opacity(0.7), radius: lit ? 7 : 4)
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 8) {
-                        Text(verbatim: card.id)
+                        Text(verbatim: ResourceNameText.wrappable(card.id))
                             .font(.system(size: 13.5, weight: .semibold))
                             .foregroundStyle(Theme.text)
-                            .resourceName(card.id, lines: 1)
-                            .rowPart("cluster \(card.id)")
+                            .wholeClusterName(card.id)
                         if isCurrent {
                             Text("current")
                                 .font(.system(size: 10.5, weight: .semibold))
