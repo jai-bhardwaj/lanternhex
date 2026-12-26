@@ -52,6 +52,12 @@ enum KubectlMessage {
                                       "To learn more about this feature", "#client-go-credential-plugins"]
 
     private static let hidden: [(String, String)] = [
+        // kubectl repeats a proxy-url it can't read, password and all: once in
+        // quotes, with \" for a quote inside, and once to the end of the line.
+        (#"(proxy-url'?\s+)"(?:[^"\\]|\\.)*""#, "$1[hidden]"),
+        (#"(could not parse: ).*"#, "$1[hidden]"),
+        // AWS_SECRET_ACCESS_KEY=…, secret_access_key: …, "SecretAccessKey": "…"
+        (#"(\b[a-z0-9_-]*(secret|access)[_-]?(access[_-]?)?key"?\s*[=:]\s*"?)(?!\[hidden\])[^\s"',;&]{4,}"#, "$1[hidden]"),
         // A name and password in an address.
         (#"://[^\s/"'@]*@"#, "://"),
         (#"\b(bearer|basic)\s+[A-Za-z0-9._~+/=-]{16,}"#, "$1 [hidden]"),

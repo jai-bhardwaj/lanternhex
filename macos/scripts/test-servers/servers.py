@@ -67,6 +67,9 @@ def cluster_client(raw, ctx):
                 time.sleep(0.2)
                 return
             meta = {"name": "default"}
+            if refuse:
+                conn.sendall(b"HTTP/1.1 " + refuse.encode() + b"\r\nContent-Type: application/json\r\nContent-Length: 0\r\n\r\n")
+                continue
             body = {"metadata": {"resourceVersion": "1"}, "items": [{"metadata": meta, "status": {"phase": "Active"}}],
                     "major": "1", "minor": "30"}
             if "/pods" in path:
@@ -141,7 +144,8 @@ def proxy_client(raw, ctx, options):
 
 listener = listen()
 if role == "cluster":
-    ctx = tls(sys.argv[3], sys.argv[4] if len(sys.argv) > 4 else None)
+    refuse = next((a[7:] for a in sys.argv[4:] if a.startswith("answer=")), None)
+    ctx = tls(sys.argv[3], sys.argv[4] if len(sys.argv) > 4 and not refuse else None)
     serve = lambda c: cluster_client(c, ctx)
 else:
     options = dict(a.split("=", 1) for a in sys.argv[3:])
