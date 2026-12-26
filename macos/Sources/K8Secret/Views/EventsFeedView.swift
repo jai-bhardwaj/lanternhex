@@ -14,19 +14,18 @@ struct EventsFeedView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Events").font(.title3.weight(.bold))
-                    Text("\(state.context) · \(state.namespaceListRefused ? state.namespaceScopeName : "all namespaces") · newest first")
-                        .font(.system(size: 11))
-                        .foregroundStyle(Theme.text3)
-                }
-                Spacer()
+                PageTitle(title: "Events",
+                          subtitle: "\(state.context) · \(state.namespaceListRefused ? state.namespaceScopeName : "all namespaces") · newest first")
+                Spacer(minLength: 12)
                 Toggle("Warnings only", isOn: $warningsOnly)
                     .toggleStyle(.switch)
                     .controlSize(.small)
+                    .fixedSize()
+                    .rowPart("switch")
             }
-            .padding(.horizontal, 20)
-            .padding(.vertical, 14)
+            .padding(.horizontal, ListMetrics.edge)
+            .padding(.top, 20)
+            .padding(.bottom, 12)
 
             Divider()
 
@@ -49,8 +48,7 @@ struct EventsFeedView: View {
             } else {
                 List(shown) { event in
                     EventFeedRow(event: event)
-                        .listRowBackground(Color.clear)
-                        .listRowSeparatorTint(Theme.line)
+                        .resourceListRow()
                 }
                 .listStyle(.plain)
                 .scrollContentBackground(.hidden)
@@ -68,17 +66,27 @@ struct EventFeedRow: View {
 
     private var isWarning: Bool { event.type != "Normal" }
 
+    private var spoken: String {
+        ["\(isWarning ? "Warning" : "Event"): \(event.reason)", event.about, event.message,
+         event.count > 1 ? "\(event.count) times" : "", event.lastSeen.map { formatAge($0) + " ago" } ?? ""]
+            .filter { !$0.isEmpty }.joined(separator: ", ")
+    }
+
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
             Text(event.lastSeen.map { formatAge($0) + " ago" } ?? "—")
                 .font(.system(size: 11.5, design: .monospaced))
                 .foregroundStyle(Theme.text3)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .rowPart("time \(event.id)")
                 .frame(width: 64, alignment: .leading)
                 .padding(.top, 1)
 
             RoundedRectangle(cornerRadius: 2)
                 .fill(isWarning ? Theme.warn : Theme.ok)
                 .frame(width: 3)
+                .rowPart("bar \(event.id)")
 
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
@@ -86,10 +94,14 @@ struct EventFeedRow: View {
                         .font(.system(size: 11, weight: .semibold))
                         .kerning(0.55)
                         .foregroundStyle(isWarning ? Theme.warn : Theme.text3)
+                        .lineLimit(1)
+                        .layoutPriority(1)
+                        .rowPart("reason \(event.id)")
                     if event.count > 1 {
                         Text("×\(event.count)")
                             .font(.system(size: 10, design: .monospaced))
                             .foregroundStyle(Theme.text3)
+                            .fixedSize()
                     }
                     if !event.about.isEmpty {
                         Text("· \(event.about)")
@@ -97,16 +109,22 @@ struct EventFeedRow: View {
                             .foregroundStyle(Theme.text3)
                             .lineLimit(1)
                             .truncationMode(.middle)
+                            .rowPart("about \(event.id)")
+                            .tip(event.about)
                     }
                 }
                 Text(event.message)
                     .font(.system(size: 12.5))
                     .foregroundStyle(Theme.text2)
                     .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .rowPart("message \(event.id)")
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(.vertical, 9)
+        .padding(.horizontal, ListMetrics.rowPadding)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(isWarning ? "Warning" : "Event"): \(event.reason), \(event.message)")
+        .accessibilityLabel(spoken)
     }
 }
