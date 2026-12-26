@@ -224,4 +224,103 @@ final class PanelTests: XCTestCase {
             }
         }
     }
+
+    // MARK: Part 11: logs
+
+    func testTheLogWindowsHeaderKeepsOneHeightAndEveryCount() async throws {
+        let id = LogStreamID(context: "c", namespace: "n", pod: "p", container: "app")
+        let logs = LogStreamState(id: id)
+        // The window reads when it is shown, and there is no cluster here.
+        logs.windowShown()
+        for _ in 0..<200 where logs.error == nil { try await Task.sleep(for: .milliseconds(20)) }
+        for i in 0..<1200 { for level in ["ERROR", "WARN", "INFO", "DEBUG", "TRACE"] { logs.appendLine("\(level) line \(i)") } }
+        for width: CGFloat in [700, 760, 860, 1000, 1400] {
+            let parts = try await measure(LogStreamWindow(logID: id, state: logs), AppState(), CGSize(width: width, height: 400), until: "log search")
+            let search = try XCTUnwrap(parts["log search"]).frame
+            XCTAssertGreaterThanOrEqual(search.width, 159.4, "\(width)")
+            var last = search.maxX, names = 0
+            for level in LogStreamState.LogLevel.allCases where level != .other {
+                XCTAssertEqual(logs.levelCounts[level], 1200, "\(level)")
+                let r = try XCTUnwrap(parts["level \(level.rawValue)"], "\(width): \(level)")
+                XCTAssertGreaterThanOrEqual(r.frame.width, r.whole.width - 0.6, "\(width): \(level)")
+                XCTAssertLessThan(r.frame.height, 16, "\(width): one line")
+                XCTAssertGreaterThan(r.frame.minX, last, "\(width): \(level) beside what stands before it")
+                XCTAssertLessThan(r.frame.maxY, 40)
+                last = r.frame.maxX
+                if r.frame.width > 55 { names += 1 }
+            }
+            XCTAssertTrue(names == 0 || names == 5, "\(width): all names or none")
+            // The names go only when the field's shortest form would not make room for them.
+            if width >= 860 { XCTAssertEqual(names, 5, "\(width)") }
+            if width == 700 { XCTAssertEqual(names, 0) }
+            if width == 1400 { XCTAssertEqual(names, 5); XCTAssertEqual(search.width, 300, accuracy: 0.6) }
+            XCTAssertLessThan(last, width - 110, "\(width): room for the buttons")
+        }
+    }
+
+    func testAWrappedLogLineGoesOnUnderItsText() throws {
+        let long = String(repeating: "retrying upstream connection ", count: 30)
+        let lines = [LogStreamState.LogLine(id: 7, timestamp: "2026-12-26T14:09:36Z", text: long, level: .error, podName: nil, podColor: nil),
+                     LogStreamState.LogLine(id: 12345, timestamp: nil, text: long + "✅ 日本", level: .info, podName: "web-77fd7c9b4-q2m4d", podColor: nil),
+                     LogStreamState.LogLine(id: 8, timestamp: nil, text: "", level: .other, podName: nil, podColor: nil)]
+        let text = SelectableLogView(lines: lines, search: "", wrapLines: true, follow: .constant(true), jumpToken: 0).buildAttributedString()
+        let storage = NSTextStorage(attributedString: text), layout = NSLayoutManager(), box = NSTextContainer(size: CGSize(width: 500, height: 1e6))
+        layout.addTextContainer(box); storage.addLayoutManager(layout); layout.ensureLayout(for: box)
+        var starts: [CGFloat] = [], heights: Set<CGFloat> = []
+        layout.enumerateLineFragments(forGlyphRange: NSRange(location: 0, length: layout.numberOfGlyphs)) { rect, used, _, _, _ in
+            starts.append(used.minX); heights.insert(rect.height)
+        }
+        XCTAssertGreaterThan(starts.count, 10)
+        XCTAssertEqual(heights, [SelectableLogView.lineHeight], "one distance between all lines")
+        for (line, lead) in [(lines[0], "   7  14:09:36  "), (lines[1], "12345  [q2m4d]  ")] {
+            let at = (text.string as NSString).range(of: lead + "retrying")
+            XCTAssertNotEqual(at.location, NSNotFound, lead)
+            let first = layout.glyphIndexForCharacter(at: at.location + lead.utf16.count)
+            let style = try XCTUnwrap(text.attribute(.paragraphStyle, at: at.location, effectiveRange: nil) as? NSParagraphStyle)
+            XCTAssertEqual(layout.location(forGlyphAt: first).x, style.headIndent + box.lineFragmentPadding, accuracy: 1.2, "\(line.id)")
+        }
+    }
+
+    func testTheControlsOfTheLogsTabKeepToTheEdges() async throws {
+        for pane: CGFloat in [360, 408, 480, 620, 1000] {
+            let state = AppState()
+            state.selectedResourceType = .pods
+            state.podDetailTab = .logs
+            state.selectedPod = K8sPod(id: "n/p", name: "p", namespace: "n", phase: "Running", readyCount: 2, totalCount: 2, restarts: 0, nodeName: "",
+                                       podIP: "", hostIP: "", createdAt: Date(), labels: [:],
+                                       containers: ["checkout-payment-reconciliation-worker", "sidecar"].map {
+                                           ContainerInfo(name: $0, image: "", ready: true, restarts: 0, state: "running", stateReason: "",
+                                                         cpuRequest: "", cpuLimit: "", memRequest: "", memLimit: "")
+                                       }, ownerKind: "", ownerName: "")
+            let parts = try await measure(PodDetailView(), state, CGSize(width: pane, height: 700), until: "log menu")
+            for part in ["log menu checkout-payment-reconciliation-worker", "log menu last 200", "log filter", "log follow", "log live tail", "log copy"] {
+                let r = try XCTUnwrap(parts[part], "\(pane): \(part)")
+                XCTAssertGreaterThanOrEqual(r.frame.minX, 23.4, "\(pane): \(part)")
+                XCTAssertLessThanOrEqual(r.frame.maxX, pane - 23.4, "\(pane): \(part)")
+                XCTAssertLessThan(r.frame.height, 34, "\(pane): \(part)")
+            }
+            XCTAssertEqual(parts["log menu checkout-payment-reconciliation-worker"]?.frame.minX ?? 0, 24, accuracy: 0.6, "\(pane)")
+        }
+    }
+
+    /// In a small window the tab was empty until it was scrolled by hand.
+    func testTheLogsTabOpensAtTheNewestLineAndStaysThere() async throws {
+        let lines = (0..<400).map { "2026-12-26T14:09:36Z INFO  request number \($0) completed with a long line that has to wrap somewhere" }
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 550, height: 230), styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(rootView: LogLinesView(lines: lines).frame(maxWidth: .infinity, maxHeight: .infinity))
+        defer { window.contentView = nil; window.close() }
+        func find(_ view: NSView?) -> NSTextView? {
+            (view as? NSTextView) ?? view?.subviews.lazy.compactMap { find($0) }.first
+        }
+        for size in [CGSize(width: 550, height: 230), CGSize(width: 320, height: 400), CGSize(width: 900, height: 120)] {
+            window.setContentSize(size)
+            for _ in 0..<10 { window.contentView?.layoutSubtreeIfNeeded(); try await Task.sleep(for: .milliseconds(20)) }
+            let text = try XCTUnwrap(find(window.contentView)), layout = try XCTUnwrap(text.layoutManager), box = try XCTUnwrap(text.textContainer)
+            let glyphs = layout.glyphRange(forBoundingRect: text.visibleRect, in: box)
+            let shown = (text.string as NSString).substring(with: layout.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil))
+            XCTAssertTrue(shown.contains("number 399 completed"), "\(size): \(shown.suffix(80))")
+            XCTAssertEqual(text.frame.width, size.width, accuracy: 20, "\(size): the lines wrap inside the pane")
+        }
+    }
 }

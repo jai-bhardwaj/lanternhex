@@ -371,7 +371,12 @@ struct PodDetailView: View {
             HStack(spacing: 8) { logsControls(pod) }
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 8) { logsPickers(pod) }
-                HStack(spacing: 8) { logsFilterAndActions(pod) }
+                HStack(spacing: 8) { logsFilter; Spacer(minLength: 4); logsActions(pod) }
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 8) { logsPickers(pod) }
+                logsFilter
+                HStack(spacing: 8) { logsActions(pod) }
             }
         }
     }
@@ -386,7 +391,9 @@ struct PodDetailView: View {
     @ViewBuilder
     private func logsControls(_ pod: K8sPod) -> some View {
         logsPickers(pod)
-        logsFilterAndActions(pod)
+        logsFilter
+        Spacer(minLength: 4)
+        logsActions(pod)
     }
 
     @ViewBuilder
@@ -400,8 +407,7 @@ struct PodDetailView: View {
         }
     }
 
-    @ViewBuilder
-    private func logsFilterAndActions(_ pod: K8sPod) -> some View {
+    private var logsFilter: some View {
         HStack(spacing: 6) {
             Image(systemName: "line.3.horizontal.decrease")
                 .font(.system(size: 10))
@@ -410,15 +416,17 @@ struct PodDetailView: View {
                 .textFieldStyle(.plain)
                 .font(.system(size: 11.5))
                 .onExitCommand { logFilter = "" }   // Esc clears, as in list filters
-                .frame(width: 130)
         }
         .padding(.horizontal, 8)
-        .padding(.vertical, 3)
+        .padding(.vertical, 6)
         .background(Theme.inset, in: RoundedRectangle(cornerRadius: 6))
         .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.line, lineWidth: 1))
+        .rowPart("log filter")
+        .frame(minWidth: 100, idealWidth: 140, maxWidth: 220)
+    }
 
-        Spacer(minLength: 4)
-
+    @ViewBuilder
+    private func logsActions(_ pod: K8sPod) -> some View {
         // Follow: the prototype's switch. Re-reads the tail on a timer, so a
         // crash-looping container shows its next attempt without a click.
         Toggle("Follow", isOn: $followLogs)
@@ -426,6 +434,8 @@ struct PodDetailView: View {
             .controlSize(.mini)
             .font(.system(size: 11.5))
             .foregroundStyle(Theme.text2)
+            .fixedSize()
+            .rowPart("log follow")
 
         Button {
             let container = selectedLogContainer ?? pod.containers.first?.name ?? ""
@@ -437,6 +447,7 @@ struct PodDetailView: View {
                 .font(.system(size: 11.5, weight: .semibold))
         }
         .buttonStyle(Theme.SoftPill())
+        .rowPart("log live tail")
 
         Button {
             SecretPasteboard.copyPlain(state.podLogs)
@@ -447,6 +458,7 @@ struct PodDetailView: View {
         .buttonStyle(IconButtonStyle())
         .disabled(state.podLogs.isEmpty)
         .tip("Copy all logs")
+        .rowPart("log copy")
     }
 
     /// The prototype's `.logstream`: fills the pane, 11.5pt mono at a 1.75
@@ -503,28 +515,46 @@ struct PodDetailView: View {
 
 /// Log lines, opened at the newest, which is why people open logs. Stays there
 /// as lines arrive, unless the reader has scrolled up.
-struct LogLinesView: View {
+///
+/// A native text view, as in the log window. A lazy stack anchored to its end
+/// showed nothing at all in a small window until it was scrolled by hand.
+struct LogLinesView: NSViewRepresentable {
     let lines: [String]
 
-    var body: some View {
-        GeometryReader { pane in
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 0) {
-                    ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
-                        Text(LogLine.attributed(line))
-                            .font(.system(size: 11.5, design: .monospaced))
-                            .lineSpacing(3)
-                            .textSelection(.enabled)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 10)
-                // A few lines still start at the top of the pane, not at its foot.
-                .frame(minHeight: pane.size.height, alignment: .top)
-            }
-            .defaultScrollAnchor(.bottom)
+    func makeCoordinator() -> SelectableLogView.Coordinator { .init() }
+
+    func makeNSView(context: Context) -> NSScrollView {
+        let scrollView = SelectableLogView.makeScrollView(inset: NSSize(width: 9, height: 10))
+        let coordinator = context.coordinator
+        coordinator.textView = scrollView.documentView as? NSTextView
+        coordinator.staysAtEnd = true
+        coordinator.observe(scrollView) { atEnd in coordinator.staysAtEnd = atEnd }
+        coordinator.followSize()
+        return scrollView
+    }
+
+    func updateNSView(_ scrollView: NSScrollView, context: Context) {
+        let coordinator = context.coordinator
+        guard coordinator.lastLines != lines else { return }
+        coordinator.lastLines = lines
+        coordinator.textView?.textStorage?.setAttributedString(Self.text(lines))
+        if coordinator.staysAtEnd { coordinator.scrollToEnd() }
+    }
+
+    static func text(_ lines: [String]) -> NSAttributedString {
+        let result = NSMutableAttributedString()
+        let font = NSFont.monospacedSystemFont(ofSize: 11.5, weight: .regular)
+        let letter = ("0" as NSString).size(withAttributes: [.font: font]).width
+        for (i, line) in lines.enumerated() {
+            let parts = LogLine.parts(line)
+            let start = result.length
+            result.append(NSAttributedString(string: parts.stamp, attributes: [.font: font, .foregroundColor: NSColor(Theme.text3)]))
+            result.append(NSAttributedString(string: parts.text + (i < lines.count - 1 ? "\n" : ""),
+                                             attributes: [.font: font, .foregroundColor: NSColor(parts.failure ? Theme.bad : Theme.text2)]))
+            result.addAttribute(.paragraphStyle, value: SelectableLogView.paragraph(indent: ceil(CGFloat(parts.stamp.utf16.count) * letter), height: 17),
+                                range: NSRange(location: start, length: result.length - start))
         }
+        return result
     }
 }
 
@@ -545,22 +575,21 @@ struct LogMenu: View {
             }
         } label: {
             HStack(spacing: 5) {
-                Text(title)
-                    .font(.system(size: 11.5))
-                    .foregroundStyle(Theme.text2)
-                    .lineLimit(1)
+                Text(verbatim: title)
+                    .truncationMode(.middle)
+                    .frame(maxWidth: 120)
                 Image(systemName: "chevron.down")
                     .font(.system(size: 8, weight: .semibold))
                     .foregroundStyle(Theme.text3)
             }
-            .padding(.horizontal, 9)
-            .padding(.vertical, 4)
-            .background(Theme.inset, in: Capsule())
-            .overlay(Capsule().strokeBorder(Theme.line, lineWidth: 1))
+            .softPill()
+            .rowPart("log menu \(options.first ?? "")")
         }
-        .menuStyle(.borderlessButton)
+        .menuStyle(.button)
+        .buttonStyle(.plain)
         .menuIndicator(.hidden)
         .fixedSize()
+        .tip(title)
     }
 }
 
@@ -572,23 +601,15 @@ enum LogLine {
     private static let failureMarkers = ["error", "err ", "fatal", "panic", "exception",
                                          "failed", "failure", "cannot", "unable to"]
 
-    static func attributed(_ line: String) -> AttributedString {
-        var body = AttributedString(line)
+    /// `stamp` is a leading ISO-ish time with the space after it, or empty.
+    static func parts(_ line: String) -> (stamp: String, text: String, failure: Bool) {
         let lowered = line.lowercased()
-        body.foregroundColor = failureMarkers.contains(where: lowered.contains)
-            ? Theme.bad
-            : Theme.text2
-
-        // Split a leading ISO-ish timestamp off, if the line starts with one.
-        guard let space = line.firstIndex(of: " ") else { return body }
-        let head = String(line[line.startIndex..<space])
+        let failure = failureMarkers.contains(where: lowered.contains)
+        guard let space = line.firstIndex(of: " ") else { return ("", line, failure) }
+        let head = line[..<space]
         guard head.count >= 8, head.first?.isNumber == true,
-              head.contains(":") || head.contains("-") else { return body }
-
-        var stamp = AttributedString(head)
-        stamp.foregroundColor = Theme.text3
-        var rest = AttributedString(String(line[space...]))
-        rest.foregroundColor = body.foregroundColor
-        return stamp + rest
+              head.contains(":") || head.contains("-") else { return ("", line, failure) }
+        let rest = line.index(after: space)
+        return (String(line[..<rest]), String(line[rest...]), failure)
     }
 }
