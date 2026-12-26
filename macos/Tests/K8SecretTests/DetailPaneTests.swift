@@ -147,6 +147,42 @@ final class DetailPaneTests: XCTestCase {
         }
     }
 
+    private func show(_ view: AnyView, _ state: AppState, width: CGFloat, until part: String) async throws -> [String: RowPartMeter.Reading] {
+        let meter = RowPartMeter()
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: width, height: 1400), styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(rootView: view.environment(state).environment(\.rowPartMeter, meter)
+            .frame(width: width, height: 1400, alignment: .top))
+        defer { window.contentView = nil; window.close() }
+        for _ in 0..<50 where meter.parts[part] == nil {
+            window.contentView?.layoutSubtreeIfNeeded()
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        try await Task.sleep(for: .milliseconds(80))
+        return meter.parts
+    }
+
+    /// Lines under every key of a ConfigMap, the last one too, that end with
+    /// the rows; and one height for a short value, a long one and one of many lines.
+    func testTheRowsOfAConfigMapHaveOneHeightAndLinesInsideTheEdges() async throws {
+        for width in Self.widths {
+            let (state, view) = try await pane(.configmaps, name: "web-config", namespace: "shop")
+            let keys = ["FEATURES": "cart,search", "app.yaml": "server:\n  port: 8080\n  workers: 4\n",
+                        "A_VERY_LONG_KEY_NAME_THAT_HAS_NO_ROOM_IN_ITS_COLUMN": String(repeating: "word ", count: 80)]
+            state.configMapData = keys.sorted { $0.key < $1.key }.map { K8sKeyValue(id: $0.key, key: $0.key, value: $0.value) }
+            let parts = try await show(view, state, width: width, until: "line FEATURES")
+            for key in keys.keys {
+                let row = try XCTUnwrap(parts["row \(key)"], key).frame, line = try XCTUnwrap(parts["line \(key)"], key).frame
+                XCTAssertEqual(row.height, try XCTUnwrap(parts["row FEATURES"]).frame.height, accuracy: 0.6, "\(width): \(key)")
+                for f in [row, line] {
+                    XCTAssertEqual(f.minX, DetailMetrics.edge, accuracy: 0.6, "\(width): \(key)")
+                    XCTAssertEqual(f.maxX, width - DetailMetrics.edge, accuracy: 0.6, "\(width): \(key)")
+                }
+                XCTAssertEqual(line.maxY, row.maxY, accuracy: 0.6, "\(width): \(key)")
+            }
+        }
+    }
+
     private func checkCards(_ parts: [String: RowPartMeter.Reading], from left: CGFloat, to right: CGFloat, _ place: String) throws {
         // A cron job's schedule has a row of its own, above the grid.
         if let schedule = parts["card Schedule"]?.frame {

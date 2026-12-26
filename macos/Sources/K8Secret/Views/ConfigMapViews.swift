@@ -162,17 +162,13 @@ struct ConfigMapDetailView: View {
                         Label("Empty ConfigMap", systemImage: "slider.horizontal.3")
                     } description: { Text("No keys yet.") }
                 } else {
-                    List(state.configMapData) { kv in
-                        row(cm, kv)
-                            // The List keeps 8 of the left and 9 of the right edge itself.
-                            .listRowInsets(EdgeInsets(top: 0, leading: DetailMetrics.edge - 8,
-                                                      bottom: 0, trailing: DetailMetrics.edge - 9))
-                            .listRowBackground(Color.clear)
-                            .listRowSeparatorTint(Theme.line)
+                    ScrollView {
+                        LazyVStack(spacing: 1) {
+                            ForEach(state.configMapData) { row(cm, $0) }
+                        }
+                        .padding(.horizontal, DetailMetrics.edge)
+                        .padding(.bottom, 12)
                     }
-                    .listStyle(.plain)
-                    .scrollContentBackground(.hidden)
-                    .padding(.top, 8)
                 }
             }
             .navigationTitle(cm.name)
@@ -274,37 +270,46 @@ struct ConfigMapDetailView: View {
         .sheetFrame(width: 460, padding: 20)
     }
 
+    /// The row of the Secret screen: one height for every key, and a line under
+    /// each of them that ends where the row ends.
     private func row(_ cm: K8sConfigMap, _ kv: K8sKeyValue) -> some View {
-        HStack(spacing: 10) {
-            Text(verbatim: ResourceNameText.wrappable(kv.key))
-                .font(.system(size: 12, weight: .semibold, design: .monospaced))
-                .resourceName(kv.key)
-                .frame(minWidth: 120, maxWidth: 220, alignment: .leading)
+        KVColumns {
+            Text(verbatim: kv.key)
+                .font(.system(size: 12.5, weight: .semibold, design: .monospaced))
+                .foregroundStyle(Theme.text)
+                .resourceName(kv.key, lines: 1)
+                .frame(maxWidth: .infinity, alignment: .leading)
             Text(kv.value)
-                .font(.system(size: 11, design: .monospaced))
+                .font(.system(size: 12, design: .monospaced))
                 .foregroundStyle(Theme.text2)
-                .resourceName(kv.value)
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .tip(kv.value)
                 .textSelection(.enabled)
-            Spacer(minLength: 4)
-            Button {
-                SecretPasteboard.copyPlain(kv.value)
-                state.showToast("\(kv.key) copied")
-            } label: { Image(systemName: "doc.on.doc") }
-                .buttonStyle(.borderless)
-                .tip("Copy value of \(kv.key)")
-            Button {
-                editValue = kv.value
-                editingKey = kv
-            } label: { Image(systemName: "pencil") }
-                .buttonStyle(.borderless)
-                .tip("Edit \(kv.key)")
-            Button {
-                deleteKey(cm, kv)
-            } label: { Image(systemName: "xmark") }
-                .buttonStyle(.borderless)
-                .tip("Delete \(kv.key)")
+                .frame(maxWidth: .infinity, alignment: .leading)
+            HStack(spacing: 0) {
+                icon("doc.on.doc", "Copy value of \(kv.key)") {
+                    SecretPasteboard.copyPlain(kv.value)
+                    state.showToast("\(kv.key) copied")
+                }
+                icon("pencil", "Edit \(kv.key)") {
+                    editValue = kv.value
+                    editingKey = kv
+                }
+                icon("trash", "Delete \(kv.key)") { deleteKey(cm, kv) }
+            }
         }
-        .padding(.vertical, 3)
+        .padding(.vertical, 9)
+        .overlay(alignment: .bottom) { Theme.line.frame(height: 1).rowPart("line \(kv.key)") }
+        .background { Color.clear.rowPart("row \(kv.key)") }
+    }
+
+    private func icon(_ name: String, _ label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) { Image(systemName: name) }
+            .buttonStyle(IconButtonStyle(color: Theme.text2))
+            .frame(width: 28)
+            .tip(label)
+            .accessibilityLabel(label)
     }
 
     private func editSheet(_ cm: K8sConfigMap, _ kv: K8sKeyValue) -> some View {
