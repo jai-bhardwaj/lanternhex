@@ -1515,10 +1515,10 @@ struct ClusterSwitcherPanel: View {
                             .frame(width: 9, height: 9)
                             .shadow(color: tint.color.opacity(0.6), radius: 3)
                     }
-                    Text(verbatim: name)
+                    Text(verbatim: ResourceNameText.wrappable(name))
                         .font(.system(size: 12.5, weight: isCurrent ? .semibold : .regular))
                         .foregroundStyle(Theme.text)
-                        .resourceName(name, lines: 1)
+                        .wholeClusterName(name)
                     if tint != nil, AppState.looksLikeProduction(name) {
                         Text("PROD")
                             .fixedSize()

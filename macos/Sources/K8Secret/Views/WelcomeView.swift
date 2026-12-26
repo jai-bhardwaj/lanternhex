@@ -121,10 +121,10 @@ struct FirstRunView: View {
                         Button { onPick(ctx) } label: {
                             HStack(spacing: 10) {
                                 Circle().fill(Theme.ClusterTint.default.color).frame(width: 9, height: 9)
-                                Text(verbatim: ctx)
+                                Text(verbatim: ResourceNameText.wrappable(ctx))
                                     .font(.system(size: 13.5, weight: .semibold))
                                     .foregroundStyle(Theme.text)
-                                    .resourceName(ctx, lines: 1)
+                                    .wholeClusterName(ctx)
                                 Spacer(minLength: 12)
                                 Image(systemName: "arrow.right")
                                     .font(.system(size: 11, weight: .semibold))

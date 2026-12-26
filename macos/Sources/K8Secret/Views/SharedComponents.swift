@@ -823,6 +823,20 @@ extension View {
     }
 }
 
+extension View {
+    /// The name of a cluster where one is chosen: whole, on as many lines as it
+    /// needs. Two clusters may differ only in the middle, and cut there they
+    /// read the same.
+    func wholeClusterName(_ name: String) -> some View {
+        self
+            .lineLimit(nil)
+            .multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: true)
+            .rowPart("cluster \(name)")
+            .tip(name)
+    }
+}
+
 /// The middle of a panel: as tall as its content while there is room, and
 /// scrolling when there is not, so the title above it and the buttons below it
 /// always stay in sight.

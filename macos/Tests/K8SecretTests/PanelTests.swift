@@ -178,6 +178,41 @@ final class PanelTests: XCTestCase {
         }
     }
 
+    /// The height a text needs at a width when nothing of it is left out.
+    private func height(_ text: String, size: CGFloat, weight: Font.Weight, width: CGFloat) -> CGFloat {
+        NSHostingController(rootView: Text(verbatim: ResourceNameText.wrappable(text)).font(.system(size: size, weight: weight))
+            .lineLimit(nil).fixedSize(horizontal: false, vertical: true)).sizeThatFits(in: CGSize(width: width, height: 10_000)).height
+    }
+
+    /// Two production clusters read the same when both names were cut in the
+    /// middle, and someone could open the wrong one.
+    func testClustersThatDifferOnlyInTheMiddleOrAtTheEndAreShownWhole() async throws {
+        let arn = "arn:aws:eks:eu-west-1:000000000000:cluster/"
+        let long = [arn + "checkout-production-eu-west-1", arn + "payments-production-eu-west-1",   // only the middle
+                    arn + "checkout-production-eu-west-2",                                          // only the last letter
+                    "gke_made-up-project_europe-west4-a_customer-notifications-and-reconciliation-staging-blue-green"]
+        for size in Self.sizes {
+            let state = AppState()
+            state.context = long[0]
+            state.availableContexts = long + ["lab"]
+            let space = CGSize(width: size.width, height: size.height - 52)
+            let welcome = try await measure(FirstRunView(contexts: long + ["lab"], onPick: { _ in }, onSkip: {})
+                .padding(Theme.panelMargin).frame(width: space.width, height: space.height), state, space, until: "cluster lab")
+            let list = try await measure(ClusterSwitcherPanel(), state, space, until: "cluster lab")
+            for (parts, font, place) in [(welcome, 13.5, "Welcome"), (list, 12.5, "list")] as [([String: RowPartMeter.Reading], CGFloat, String)] {
+                let one = try XCTUnwrap(parts["cluster lab"], "\(place) \(size)").frame.height
+                XCTAssertLessThan(one, 20, "\(place): a short name has one line")
+                for name in long {
+                    let f = try XCTUnwrap(parts["cluster \(name)"], "\(place) \(size): \(name)").frame
+                    let bold = place == "Welcome" || name == state.context
+                    XCTAssertGreaterThan(f.height, one * 1.8, "\(place) \(size): \(name) goes on below")
+                    XCTAssertGreaterThanOrEqual(f.height, height(name, size: font, weight: bold ? .semibold : .regular, width: f.width) - 1,
+                                                "\(place) \(size): \(name) is whole")
+                }
+            }
+        }
+    }
+
     func testEveryTourCardIsBelowTheToolbarAndInsideTheWindow() {
         let spots: [CGRect?] = [nil, CGRect(x: 0, y: 52, width: 56, height: 436), CGRect(x: 150, y: 10, width: 200, height: 32),
                                 CGRect(x: 550, y: 10, width: 60, height: 32), CGRect(x: 0, y: 330, width: 220, height: 44),
