@@ -129,7 +129,7 @@ struct DeploymentRow: View {
                     ZStack(alignment: .leading) {
                         Capsule().fill(Theme.inset)
                         Capsule().fill(accent)
-                            .frame(width: geo.size.width * CGFloat(deployment.readyReplicas) / CGFloat(deployment.replicas))
+                            .frame(width: geo.size.width * RolloutBanner.fraction(ready: deployment.readyReplicas, total: deployment.replicas))
                     }
                 }
                 .frame(height: 2)

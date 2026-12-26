@@ -608,7 +608,13 @@ struct RolloutBanner: View {
     var onDismiss: (() -> Void)? = nil
     @Environment(\.clusterAccent) private var clusterAccent
 
-    private var fraction: Double { total > 0 ? Double(ready) / Double(total) : 0 }
+    /// Between 0 and 1 always: while a deployment scales down, more pods are
+    /// ready than wanted, and the bar ran out of its row at "167%".
+    static func fraction(ready: Int, total: Int) -> Double {
+        total > 0 ? min(1, max(0, Double(ready) / Double(total))) : 0
+    }
+
+    private var fraction: Double { Self.fraction(ready: ready, total: total) }
     private var accent: Color { failure == nil && crashing == 0 ? clusterAccent : Theme.bad }
     private var crashText: String { "\(crashing) pod\(crashing == 1 ? "" : "s") crash-looping" }
 

@@ -426,6 +426,10 @@ final class PanelTests: XCTestCase {
         sizes(KVColumns(), "KVColumns")
         sizes(PathColumns(), "PathColumns")
         sizes(StatGrid(), "StatGrid")
+        // More ready than wanted, while a deployment scales down, or nonsense.
+        for (ready, total, share) in [(5, 3, 1), (0, 0, 0), (3, 0, 0), (-1, 3, 0), (1, 2, 0.5), (3, -2, 0)] as [(Int, Int, Double)] {
+            XCTAssertEqual(RolloutBanner.fraction(ready: ready, total: total), share)
+        }
         for width in [-100, 0, 1, .nan, .infinity] as [CGFloat] {
             XCTAssertTrue(PathColumns.widths(width).allSatisfy { $0.isFinite && $0 >= 0 }, "\(width)")
         }
