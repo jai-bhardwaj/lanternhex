@@ -371,6 +371,7 @@ struct VNextSidebar: View {
                                 .font(.system(size: 10.5, weight: .semibold))
                                 .kerning(1.05)
                                 .foregroundStyle(Theme.text3)
+                                .rowPart("heading \(label)")
                                 .padding(.horizontal, 12)
                                 .padding(.top, 14)
                                 .padding(.bottom, 6)
@@ -428,6 +429,7 @@ struct VNextSidebar: View {
                                 .font(.system(size: 10.5, weight: .semibold))
                                 .kerning(1.05)
                                 .foregroundStyle(Theme.text3)
+                                .rowPart("heading \(label)")
                                 .padding(.horizontal, 12)
                                 .padding(.top, 14)
                                 .padding(.bottom, 6)
@@ -441,7 +443,7 @@ struct VNextSidebar: View {
                         }
                     }
                 }
-                .padding(.horizontal, 8)
+                .padding(.horizontal, Self.expandedInset)
                 .padding(.top, 6)
             }
             PortForwardsFooter()
@@ -492,6 +494,7 @@ struct ExpandedNavRow: View {
                     .font(.system(size: 15, weight: isSelected ? .semibold : .regular))
                     .foregroundStyle(isSelected ? Theme.text : Theme.text2)
                     .lineLimit(1)
+                    .rowPart("title \(destination.title)")
                     .frame(maxWidth: .infinity, alignment: .leading)
                 // Zero is an answer — "nothing here" is worth reading, and a
                 // rail where some items carry a number and others don't looks
@@ -506,7 +509,7 @@ struct ExpandedNavRow: View {
                 }
             }
             .padding(.horizontal, 12)
-            .padding(.vertical, 9)
+            .frame(height: 44)      // all nine rows show in a window 720 high
             .background {
                 if isSelected {
                     RoundedRectangle(cornerRadius: 14, style: .continuous)
@@ -528,6 +531,7 @@ struct ExpandedNavRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .rowPart("row \(destination.title)")
         .onHover { hovering = $0 }
         .onAppear {
             if ProcessInfo.processInfo.environment["K8SECRET_UITEST_HOVER"] == destination.title {
@@ -695,7 +699,8 @@ struct PortForwardsFooter: View {
                 .font(.system(size: 10.5, weight: .semibold))
                 .kerning(1.05)
                 .foregroundStyle(Theme.text3)
-                .padding(.horizontal, 12)
+                .rowPart("heading forwards")
+                .padding(.horizontal, 8)
                 .padding(.bottom, 6)
 
             if mine.isEmpty {
@@ -704,6 +709,7 @@ struct PortForwardsFooter: View {
                 Text("None active")
                     .font(.system(size: 11.5))
                     .foregroundStyle(Theme.text3)
+                    .rowPart("none active")
                     .padding(.horizontal, 8)
                     .padding(.vertical, 6)
                     .frame(maxWidth: .infinity, alignment: .leading)

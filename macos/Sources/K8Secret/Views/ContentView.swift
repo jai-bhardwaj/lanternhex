@@ -685,6 +685,8 @@ struct ContentView: View {
     /// pill] ————— [search pill] [settings]. Every control is a translucent
     /// capsule on the canvas (plain button styles — never native toolbar
     /// chrome), and the search is pushed flush right by a flexible spacer.
+    private var toolbarFit: ToolbarFit { ToolbarFit(window: contentWidth) }
+
     @ToolbarContentBuilder
     private var scopeToolbar: some ToolbarContent {
         ToolbarItem(placement: .navigation) {
@@ -708,11 +710,11 @@ struct ContentView: View {
         // (click "Connected · <ctx>"), and identity is already everywhere —
         // the tint paints the whole canvas.
         ToolbarItem(placement: .navigation) {
-            ClusterScopeButton()
+            ClusterScopeButton(fit: toolbarFit)
                 .modifier(LaunchHidden(shown: appVisible))
         }
         ToolbarItem(placement: .navigation) {
-            NamespaceScopeButton()
+            NamespaceScopeButton(fit: toolbarFit)
                 .modifier(LaunchHidden(shown: appVisible))
                 .tourSpot(.namespaceScope)
         }
@@ -726,31 +728,11 @@ struct ContentView: View {
             Button {
                 state.paletteOpen = true
             } label: {
-                HStack(spacing: 8) {
-                    Image(systemName: "magnifyingglass")
-                        .font(.system(size: 11))
-                        .foregroundStyle(Theme.text3)
-                    Text("Jump to any resource…")
-                        .font(.system(size: 12.5))
-                        .foregroundStyle(Theme.text3)
-                        .lineLimit(1)
-                        .padding(.trailing, 26)
-                    Text("⌘K")
-                        .font(.system(size: 10, weight: .semibold, design: .monospaced))
-                        .foregroundStyle(Theme.text2)
-                        .padding(.horizontal, 5)
-                        .padding(.vertical, 2)
-                        .background(Theme.raised, in: RoundedRectangle(cornerRadius: 4))
-                        .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(Theme.lineStrong, lineWidth: 1))
-                }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 5.5)
-                .background(Theme.inset, in: Capsule())
-                .overlay(Capsule().strokeBorder(Theme.line, lineWidth: 1))
-                .contentShape(Capsule())
+                ToolbarSearchPill(fit: toolbarFit)
             }
             .buttonStyle(.plain)
             .tip("Jump to any resource or action (⌘K)")
+            .accessibilityLabel("Jump to any resource")
             .modifier(LaunchHidden(shown: appVisible))
             .tourSpot(.search)
 
@@ -836,6 +818,56 @@ struct ModuleWashView: View {
     }
 }
 
+/// How much the titlebar says at a window's width. What does not fit there goes
+/// into the system's "»" menu, so nothing may ever be too wide: names have a
+/// greatest width, and the word "Namespace" and the search text go in time.
+enum ToolbarFit {
+    case small, narrow, full
+
+    init(window: CGFloat) {
+        self = window < 780 ? .small : window < 1080 ? .narrow : .full
+    }
+
+    var clusterName: CGFloat { self == .small ? 96 : self == .narrow ? 110 : 160 }
+    var namespaceName: CGFloat { self == .small ? 96 : self == .narrow ? 120 : 180 }
+}
+
+/// Opens ⌘K: the whole field, the magnifier with its keys, or the magnifier.
+struct ToolbarSearchPill: View {
+    let fit: ToolbarFit
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 11))
+                .foregroundStyle(Theme.text3)
+                .frame(minHeight: 16)
+            if fit == .full {
+                Text("Jump to any resource…")
+                    .font(.system(size: 12.5))
+                    .foregroundStyle(Theme.text3)
+                    .fixedSize()
+                    .padding(.trailing, 26)
+            }
+            if fit != .small {
+                Text("⌘K")
+                    .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                    .foregroundStyle(Theme.text2)
+                    .fixedSize()
+                    .padding(.horizontal, 5)
+                    .padding(.vertical, 2)
+                    .background(Theme.raised, in: RoundedRectangle(cornerRadius: 4))
+                    .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(Theme.lineStrong, lineWidth: 1))
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 5.5)
+        .background(Theme.inset, in: Capsule())
+        .overlay(Capsule().strokeBorder(Theme.line, lineWidth: 1))
+        .contentShape(Capsule())
+    }
+}
+
 /// The titlebar's pill grammar: a translucent capsule on the canvas with a
 /// soft ring — never native toolbar chrome. `strong` uses the stronger ring
 /// (the prototype's line-strong on the context/namespace pills).
@@ -858,6 +890,7 @@ struct TitlebarPill<Content: View>: View {
 /// never acted on by mistake. Opens the cluster switcher under it (also ⌃⌘K).
 /// The switcher used to be reachable only from the status bar's small text.
 struct ClusterScopeButton: View {
+    var fit = ToolbarFit.full
     @Environment(AppState.self) private var state
 
     var body: some View {
@@ -874,13 +907,14 @@ struct ClusterScopeButton: View {
                     .foregroundStyle(Theme.text)
                     .lineLimit(1)
                     .truncationMode(.middle)
-                    .frame(maxWidth: 160)
+                    .frame(maxWidth: fit.clusterName)
                     .fixedSize(horizontal: true, vertical: false)
                 if state.looksLikeProduction {
                     Text("PRODUCTION")
                         .font(.system(size: 9, weight: .bold))
                         .kerning(0.6)
                         .foregroundStyle(.white)
+                        .fixedSize()
                         .padding(.horizontal, 6)
                         .padding(.vertical, 2)
                         .background(Theme.bad, in: Capsule())
@@ -897,7 +931,7 @@ struct ClusterScopeButton: View {
             }
         }
         .buttonStyle(.plain)
-        .tip("Switch cluster (⌃⌘K)")
+        .tip(state.context.isEmpty ? "Switch cluster (⌃⌘K)" : "\(state.context)\nSwitch cluster (⌃⌘K)")
         .accessibilityLabel("Cluster: \(state.context)\(state.looksLikeProduction ? ", production" : "")")
         .accessibilityHint("Opens the cluster switcher")
     }
@@ -907,6 +941,7 @@ struct ClusterScopeButton: View {
 /// hundreds of namespaces, so the popover opens with a filter field focused,
 /// "All Namespaces" pinned above a scrolling, clipped list.
 struct NamespaceScopeButton: View {
+    var fit = ToolbarFit.full
     @Environment(AppState.self) private var state
 
     var body: some View {
@@ -920,16 +955,18 @@ struct NamespaceScopeButton: View {
                 Image(systemName: "square.3.layers.3d")
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(state.clusterTint.color)
-                Text("Namespace")
-                    .font(.system(size: 12.5))
-                    .foregroundStyle(Theme.text2)
-                    .fixedSize()
+                if fit == .full {
+                    Text("Namespace")
+                        .font(.system(size: 12.5))
+                        .foregroundStyle(Theme.text2)
+                        .fixedSize()
+                }
                 Text(state.namespaceScopeName)
                     .font(.system(size: 12.5, weight: .semibold))
                     .foregroundStyle(Theme.text)
                     .lineLimit(1)
                     .truncationMode(.middle)
-                    .frame(maxWidth: 180)
+                    .frame(maxWidth: fit.namespaceName)
                     .fixedSize(horizontal: true, vertical: false)
                 Image(systemName: "chevron.down")
                     .font(.system(size: 8, weight: .semibold))
@@ -938,7 +975,7 @@ struct NamespaceScopeButton: View {
             }
         }
         .buttonStyle(.plain)
-        .tip("Choose a namespace, or show all of them")
+        .tip("\(state.namespaceScopeName)\nChoose a namespace, or show all of them")
         .accessibilityLabel("Namespace: \(state.namespaceScopeName)")
         .accessibilityHint("Opens the namespace picker")
     }
