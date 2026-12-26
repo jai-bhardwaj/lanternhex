@@ -537,14 +537,17 @@ struct PodMetrics: Hashable {
         millis >= 1000 ? short(Double(millis) / 1000) : "\(millis)m"
     }
 
-    /// "604Ki", "188Mi", "1.5Gi", "16Gi", "1.0Ti": five characters at most.
+    /// "604Ki", "188Mi", "1.5Gi", "16Gi", "1.0Ti", "8.0Pi": five characters at most.
     /// From 1000 of a unit on, the next one is used.
     static func memoryText(_ ki: Int) -> String {
         if ki < 1000 { return "\(ki)Ki" }
         let mi = (Double(ki) / 1024).rounded()
         if mi < 1000 { return String(format: "%.0fMi", mi) }
         let gi = Double(ki) / 1024 / 1024
-        return gi.rounded() < 1000 ? short(gi) + "Gi" : short(gi / 1024) + "Ti"
+        if gi.rounded() < 1000 { return short(gi) + "Gi" }
+        let ti = gi / 1024
+        if ti.rounded() < 1000 { return short(ti) + "Ti" }
+        return (ti / 1024).rounded() < 1000 ? short(ti / 1024) + "Pi" : short(ti / 1024 / 1024) + "Ei"
     }
 
     /// One decimal below 10, none from 10 on.
@@ -590,57 +593,37 @@ struct PodMetrics: Hashable {
     }
 
     var cpuMillis: Int {
-        containers.reduce(0) { $0 + parseCPU($1.cpu) }
+        containers.reduce(0) { $0 + Quantity.millicores($1.cpu) }
     }
 
     var memoryKi: Int {
-        containers.reduce(0) { $0 + parseMem($1.memory) }
+        containers.reduce(0) { $0 + Quantity.kibibytes($1.memory) }
     }
 
     /// Calculate CPU utilization % against requests for a pod
     func cpuPercent(pod: K8sPod) -> Int? {
-        let totalRequest = pod.containers.reduce(0) { $0 + parseCPU($1.cpuRequest) }
-        guard totalRequest > 0 else { return nil }
-        return min(999, cpuMillis * 100 / totalRequest)
+        let totalRequest = pod.containers.reduce(0) { $0 + Quantity.millicores($1.cpuRequest) }
+        return Quantity.percent(cpuMillis, of: totalRequest).map { min(999, $0) }
     }
 
     /// Calculate Memory utilization % against requests for a pod
     func memPercent(pod: K8sPod) -> Int? {
-        let totalRequest = pod.containers.reduce(0) { $0 + parseMem($1.memRequest) }
-        guard totalRequest > 0 else { return nil }
-        return min(999, memoryKi * 100 / totalRequest)
+        let totalRequest = pod.containers.reduce(0) { $0 + Quantity.kibibytes($1.memRequest) }
+        return Quantity.percent(memoryKi, of: totalRequest).map { min(999, $0) }
     }
 
     /// CPU % against limits
     func cpuLimitPercent(pod: K8sPod) -> Int? {
-        let totalLimit = pod.containers.reduce(0) { $0 + parseCPU($1.cpuLimit) }
-        guard totalLimit > 0 else { return nil }
-        return min(999, cpuMillis * 100 / totalLimit)
+        let totalLimit = pod.containers.reduce(0) { $0 + Quantity.millicores($1.cpuLimit) }
+        return Quantity.percent(cpuMillis, of: totalLimit).map { min(999, $0) }
     }
 
     /// Memory % against limits
     func memLimitPercent(pod: K8sPod) -> Int? {
-        let totalLimit = pod.containers.reduce(0) { $0 + parseMem($1.memLimit) }
-        guard totalLimit > 0 else { return nil }
-        return min(999, memoryKi * 100 / totalLimit)
+        let totalLimit = pod.containers.reduce(0) { $0 + Quantity.kibibytes($1.memLimit) }
+        return Quantity.percent(memoryKi, of: totalLimit).map { min(999, $0) }
     }
 
-    private func parseCPU(_ s: String) -> Int {
-        if s.hasSuffix("n") { return (Int(s.dropLast()) ?? 0) / 1_000_000 }
-        if s.hasSuffix("u") { return (Int(s.dropLast()) ?? 0) / 1_000 }
-        if s.hasSuffix("m") { return Int(s.dropLast()) ?? 0 }
-        return (Int(s) ?? 0) * 1000
-    }
-
-    private func parseMem(_ s: String) -> Int {
-        if s.hasSuffix("Ki") { return Int(s.dropLast(2)) ?? 0 }
-        if s.hasSuffix("Mi") { return (Int(s.dropLast(2)) ?? 0) * 1024 }
-        if s.hasSuffix("Gi") { return (Int(s.dropLast(2)) ?? 0) * 1024 * 1024 }
-        if s.hasSuffix("k") { return (Int(s.dropLast()) ?? 0) }
-        if s.hasSuffix("M") { return (Int(s.dropLast()) ?? 0) * 1024 }
-        if s.hasSuffix("G") { return (Int(s.dropLast()) ?? 0) * 1024 * 1024 }
-        return (Int(s) ?? 0) / 1024
-    }
 }
 
 struct ContainerMetrics: Hashable {
@@ -1379,8 +1362,8 @@ actor K8sClient {
         // Sum usage from metrics
         for item in metricsItems {
             if let usage = item["usage"] as? [String: String] {
-                totalCpuMillis += parseCPUValue(usage["cpu"] ?? "0")
-                totalMemKi += parseMemValue(usage["memory"] ?? "0")
+                totalCpuMillis += Quantity.millicores(usage["cpu"] ?? "0")
+                totalMemKi += Quantity.kibibytes(usage["memory"] ?? "0")
             }
         }
 
@@ -1388,13 +1371,13 @@ actor K8sClient {
         for item in nodeItems {
             if let status = item["status"] as? [String: Any],
                let alloc = status["allocatable"] as? [String: String] {
-                capacityCpuMillis += parseCPUValue(alloc["cpu"] ?? "0")
-                capacityMemKi += parseMemValue(alloc["memory"] ?? "0")
+                capacityCpuMillis += Quantity.millicores(alloc["cpu"] ?? "0")
+                capacityMemKi += Quantity.kibibytes(alloc["memory"] ?? "0")
             }
         }
 
-        let cpuPct = capacityCpuMillis > 0 ? totalCpuMillis * 100 / capacityCpuMillis : 0
-        let memPct = capacityMemKi > 0 ? totalMemKi * 100 / capacityMemKi : 0
+        let cpuPct = Quantity.percent(totalCpuMillis, of: capacityCpuMillis) ?? 0
+        let memPct = Quantity.percent(totalMemKi, of: capacityMemKi) ?? 0
 
         return (cpuPct, memPct, totalCpuMillis, capacityCpuMillis, totalMemKi, capacityMemKi)
     }
@@ -1405,23 +1388,6 @@ actor K8sClient {
         let major = json["major"] as? String ?? ""
         let minor = json["minor"] as? String ?? ""
         return "v\(major).\(minor)"
-    }
-
-    private func parseCPUValue(_ s: String) -> Int {
-        if s.hasSuffix("n") { return (Int(s.dropLast()) ?? 0) / 1_000_000 }
-        if s.hasSuffix("u") { return (Int(s.dropLast()) ?? 0) / 1_000 }
-        if s.hasSuffix("m") { return Int(s.dropLast()) ?? 0 }
-        return (Int(s) ?? 0) * 1000
-    }
-
-    private func parseMemValue(_ s: String) -> Int {
-        if s.hasSuffix("Ki") { return Int(s.dropLast(2)) ?? 0 }
-        if s.hasSuffix("Mi") { return (Int(s.dropLast(2)) ?? 0) * 1024 }
-        if s.hasSuffix("Gi") { return (Int(s.dropLast(2)) ?? 0) * 1024 * 1024 }
-        if s.hasSuffix("k") { return Int(s.dropLast()) ?? 0 }
-        if s.hasSuffix("M") { return (Int(s.dropLast()) ?? 0) * 1024 }
-        if s.hasSuffix("G") { return (Int(s.dropLast()) ?? 0) * 1024 * 1024 }
-        return (Int(s) ?? 0) / 1024
     }
 
     // MARK: - Services
