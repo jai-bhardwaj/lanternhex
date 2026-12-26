@@ -58,12 +58,7 @@ struct LogStreamWindow: View {
         }
         .frame(minWidth: 700, minHeight: 400)
         .navigationTitle("\(logID.pod) — \(logID.container)")
-        .task {
-            await state.start()
-        }
-        .onDisappear {
-            state.stop()
-        }
+        .background(WindowLife(shown: { state.windowShown() }, closed: { state.windowClosed() }))
     }
 
     // MARK: - Toolbar

@@ -349,13 +349,9 @@ struct PodDetailView: View {
         // matters: its next attempt appears without anyone touching anything.
         .task(id: followLogs ? logsRequestKey(pod) + "|follow" : "") {
             guard followLogs else { return }
-            while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(3))
-                if Task.isCancelled { return }
-                await state.loadPodLogs(container: selectedLogContainer ?? pod.containers.first?.name,
-                                        tailLines: logRange.tail,
-                                        sinceSeconds: logRange.since)
-            }
+            await state.followPodLogs(container: selectedLogContainer ?? pod.containers.first?.name,
+                                      tailLines: logRange.tail,
+                                      sinceSeconds: logRange.since)
         }
     }
 

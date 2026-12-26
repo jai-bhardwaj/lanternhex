@@ -34,6 +34,10 @@ final class FakeCluster: @unchecked Sendable {
     /// server's do. Without it they end at once.
     var watchLasts: Double?
 
+    /// Followed logs stay open and get a line now and then, until the client goes.
+    private var following: Set<ObjectIdentifier> = []
+    var openLogStreams: Int { queue.sync { following.count } }
+
     /// `answer` gets the method and the path without its query.
     init(_ answer: @escaping (String, String) -> Reply) throws {
         self.answer = answer
@@ -93,7 +97,8 @@ final class FakeCluster: @unchecked Sendable {
 
     private func read(_ connection: NWConnection, _ buffer: Data) {
         connection.receive(minimumIncompleteLength: 1, maximumLength: 1 << 20) { [weak self] data, _, done, error in
-            guard let self, let data, error == nil else { return }
+            guard let self else { return }
+            guard let data, error == nil else { self.following.remove(ObjectIdentifier(connection)); return }
             var buffer = buffer + data
             if let end = buffer.range(of: Data("\r\n\r\n".utf8)) {
                 let lines = String(decoding: buffer[..<end.lowerBound], as: UTF8.self).components(separatedBy: "\r\n")
@@ -111,6 +116,7 @@ final class FakeCluster: @unchecked Sendable {
                     let watching = words[1].contains("watch=true")
                     let answer = { [weak self] in
                         guard let self else { return }
+                        if words[1].contains("follow=true") { return self.follow(on: connection) }
                         if watching, !self.refusesWatch, let lasts = self.watchLasts {
                             return self.watch(for: lasts, on: connection)
                         }
@@ -121,6 +127,13 @@ final class FakeCluster: @unchecked Sendable {
             }
             if !done { self.read(connection, buffer) }
         }
+    }
+
+    private func follow(on connection: NWConnection) {
+        following.insert(ObjectIdentifier(connection))
+        let line = String(repeating: "x", count: 1023)      // macOS holds a few bytes back
+        connection.send(content: Data("HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nTransfer-Encoding: chunked\r\n\r\n400\r\n\(line)\n\r\n".utf8),
+                        completion: .contentProcessed { _ in })
     }
 
     private func watch(for seconds: Double, on connection: NWConnection) {

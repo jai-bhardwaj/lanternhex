@@ -475,6 +475,7 @@ final class AppState {
         watchTask = nil
         pollsStopped = true
         reloadTask?.cancel()
+        followRead?.cancel()
         stopDestinationPolling()
         stopDetailPolling()
         stopRolloutPolling()
@@ -2653,7 +2654,8 @@ final class AppState {
         await loadEvents(for: "Pod", name: pod.name, in: pod.namespace)
     }
 
-    func loadPodLogs(container: String? = nil, tailLines: Int = 200, sinceSeconds: Int? = nil) async {
+    func loadPodLogs(container: String? = nil, tailLines: Int = 200, sinceSeconds: Int? = nil,
+                     follows: Bool = false) async {
         guard let pod = selectedPod else { return }
         let ns = pod.namespace
         loadingLogs = true
@@ -2673,9 +2675,32 @@ final class AppState {
                 loadingLogs = false
                 return
             }
-            podLogs = "Error loading logs: \(error.localizedDescription)"
+            // Broken off, by another choice or with the window: no failure. And when
+            // the cluster goes off, the lines that were read stay.
+            var keeps = Task.isCancelled
+            if case K8sError.networkError = error, follows, !podLogs.isEmpty { keeps = true }
+            if !keeps { podLogs = "Error loading logs: \(error.localizedDescription)" }
         }
         loadingLogs = false
+    }
+
+    private var followRead: Task<Void, Never>?
+    /// Shorter in tests.
+    var followPause = Duration.seconds(3)
+
+    /// Reads the tail again and again until the calling task is cancelled. Not
+    /// while the window is closed, whose views SwiftUI keeps, nor while the
+    /// cluster is not reachable.
+    func followPodLogs(container: String?, tailLines: Int, sinceSeconds: Int?) async {
+        while !Task.isCancelled {
+            try? await Task.sleep(for: followPause)
+            guard !Task.isCancelled else { return }
+            guard !pollsStopped, !clusterUnreachable, connectionState == .connected else { continue }
+            let read = Task { await loadPodLogs(container: container, tailLines: tailLines,
+                                                sinceSeconds: sinceSeconds, follows: true) }
+            followRead = read
+            await withTaskCancellationHandler { await read.value } onCancel: { read.cancel() }
+        }
     }
 
     func deletePod(_ pod: K8sPod) async {
