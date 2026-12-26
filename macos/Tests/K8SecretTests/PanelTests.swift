@@ -213,6 +213,38 @@ final class PanelTests: XCTestCase {
         }
     }
 
+    /// In the small window Settings scrolls: the part that shows fades while
+    /// there is more below, and not at the end.
+    func testAPanelThatScrollsFadesOnlyWhileThereIsMore() throws {
+        XCTAssertTrue(FadingScroll<Text>.hasMore(40))
+        for end in [-20, 0, 0.5] as [CGFloat] { XCTAssertFalse(FadingScroll<Text>.hasMore(end)) }
+        /// Brightness of the last rows of a white column, at the start and at the end.
+        func edge(content: CGFloat, scrolled: Bool) throws -> (above: CGFloat, last: CGFloat) {
+            let size = CGSize(width: 60, height: 200)
+            let host = NSHostingView(rootView: FadingScroll { Color.white.frame(width: 60, height: content) }.frame(width: 60, height: 200).background(Color.black))
+            let window = NSWindow(contentRect: CGRect(origin: .zero, size: size), styleMask: .borderless, backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.contentView = host
+            defer { window.contentView = nil; window.close() }
+            func settle() { for _ in 0..<10 { host.layoutSubtreeIfNeeded(); RunLoop.main.run(until: Date().addingTimeInterval(0.02)) } }
+            settle()
+            if scrolled {
+                func find(_ v: NSView) -> NSScrollView? { (v as? NSScrollView) ?? v.subviews.lazy.compactMap(find).first }
+                let scroll = try XCTUnwrap(find(host))
+                scroll.contentView.scroll(to: CGPoint(x: 0, y: content - size.height)); scroll.reflectScrolledClipView(scroll.contentView)
+                settle()
+            }
+            let rep = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+            host.cacheDisplay(in: host.bounds, to: rep)
+            func at(_ y: CGFloat) -> CGFloat { rep.colorAt(x: rep.pixelsWide / 2, y: Int(y / 200 * CGFloat(rep.pixelsHigh)))?.usingColorSpace(.sRGB)?.redComponent ?? -1 }
+            return (at(150), at(197))
+        }
+        let start = try edge(content: 500, scrolled: false)
+        XCTAssertGreaterThan(start.above, 0.95)
+        XCTAssertLessThan(start.last, 0.5, "more below: it fades")
+        XCTAssertGreaterThan(try edge(content: 500, scrolled: true).last, 0.95, "at the end nothing fades")
+    }
+
     func testEveryTourCardIsBelowTheToolbarAndInsideTheWindow() {
         let spots: [CGRect?] = [nil, CGRect(x: 0, y: 52, width: 56, height: 436), CGRect(x: 150, y: 10, width: 200, height: 32),
                                 CGRect(x: 550, y: 10, width: 60, height: 32), CGRect(x: 0, y: 330, width: 220, height: 44),

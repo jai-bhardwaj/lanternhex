@@ -846,7 +846,45 @@ struct FitOrScroll<Content: View>: View {
     var body: some View {
         ViewThatFits(in: .vertical) {
             content
-            ScrollView { content }
+            FadingScroll { content }
+        }
+    }
+}
+
+private struct HiddenBelow: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
+}
+
+/// Scrolls, and fades out over the last 24 while there is more below. Text cut
+/// exactly between two lines looked as if it ended there.
+struct FadingScroll<Content: View>: View {
+    @ViewBuilder let content: Content
+    static var fade: CGFloat { 24 }
+    @State private var more = true
+
+    /// How much is hidden under the lower edge; a rounding error is nothing.
+    static func hasMore(_ below: CGFloat) -> Bool { below > 1 }
+
+    var body: some View {
+        GeometryReader { view in
+            ScrollView {
+                content.background {
+                    GeometryReader { all in
+                        Color.clear.preference(key: HiddenBelow.self,
+                                               value: all.frame(in: .named("fading scroll")).maxY - view.size.height)
+                    }
+                }
+            }
+            .coordinateSpace(name: "fading scroll")
+            .onPreferenceChange(HiddenBelow.self) { more = Self.hasMore($0) }
+            .mask {
+                VStack(spacing: 0) {
+                    Color.black
+                    LinearGradient(colors: [.black, more ? .clear : .black], startPoint: .top, endPoint: .bottom)
+                        .frame(height: Self.fade)
+                }
+            }
         }
     }
 }
