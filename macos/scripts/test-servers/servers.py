@@ -1,6 +1,7 @@
 """Local servers for ProxyAndServerNameTests: a TLS "cluster" and an HTTP CONNECT proxy.
 
     servers.py cluster LOG CERT.pem [CLIENT-CA.crt]     asks for a client certificate if a CA is given
+    servers.py cluster LOG CERT.pem writes=drop|silent   takes a write whole, then hangs up or says nothing
     servers.py proxy   LOG [cert=PEM] [clientca=CRT] [user=NAME:PASSWORD] [answer=STATUS] [header=LINE]
 
 Prints its port, then writes one JSON object per event to LOG. 127.0.0.1 only.
@@ -55,12 +56,19 @@ def cluster_client(raw, ctx):
     subject = dict(x[0] for x in peer["subject"]).get("commonName") if peer else None
     try:
         while True:
-            lines, _ = head(conn)
+            lines, rest = head(conn)
             if lines is None:
                 return
             method, path, _ = lines[0].split(" ")
             note(who=role, method=method, path=path, authorization=field(lines, "authorization"),
                  proxyauth=field(lines, "proxy-authorization"), host=field(lines, "host"), client=subject)
+            if writes and method != "GET":
+                left = int(field(lines, "content-length") or 0) - len(rest)
+                while left > 0:
+                    left -= len(conn.recv(65536)) or left
+                if writes == "silent":
+                    conn.recv(1)
+                return
             if "watch=true" in path or "follow=true" in path:
                 conn.sendall(b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n")
                 conn.sendall(b"line one\nline two\n")
@@ -145,7 +153,8 @@ def proxy_client(raw, ctx, options):
 listener = listen()
 if role == "cluster":
     refuse = next((a[7:] for a in sys.argv[4:] if a.startswith("answer=")), None)
-    ctx = tls(sys.argv[3], sys.argv[4] if len(sys.argv) > 4 and not refuse else None)
+    writes = next((a[7:] for a in sys.argv[4:] if a.startswith("writes=")), None)
+    ctx = tls(sys.argv[3], sys.argv[4] if len(sys.argv) > 4 and not refuse and not writes else None)
     serve = lambda c: cluster_client(c, ctx)
 else:
     options = dict(a.split("=", 1) for a in sys.argv[3:])

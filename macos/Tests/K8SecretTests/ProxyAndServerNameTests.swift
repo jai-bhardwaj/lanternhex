@@ -168,6 +168,47 @@ final class ProxyAndServerNameTests: XCTestCase {
         XCTAssertEqual(cluster.connections, before)
     }
 
+    /// The connection exists already in both, so the tunnel is not made anew.
+    func testAWriteThroughTheProxyIsSentOnce() async throws {
+        let limit = K8sClient.proxiedWriteTimeout
+        K8sClient.proxiedWriteTimeout = 2
+        defer { K8sClient.proxiedWriteTimeout = limit }
+        for how in ["drop", "silent"] {
+            let cluster = try start("cluster", file("local.pem"), "writes=\(how)")
+            let proxy = try start("proxy")
+            try useClusters([.init(server: "https://\(Self.direct):\(cluster.port)", proxy: "http://127.0.0.1:\(proxy.port)")])
+            let client = K8sClient()
+            _ = try await client.connect()
+            let began = Date()
+            do {
+                try await client.patchConfigMapKey(namespace: "default", name: "settings", key: "a", value: "b", resourceVersion: "1")
+                XCTFail("saved")
+            } catch {
+                XCTAssertEqual(error.localizedDescription, "The connection broke. Your change may have arrived. Reload to see.", how)
+            }
+            XCTAssertLessThan(Date().timeIntervalSince(began), 8, how)
+            try await Task.sleep(for: .seconds(2))
+            XCTAssertEqual(cluster.events.filter { $0["method"] as? String == "PATCH" }.count, 1, how)
+        }
+    }
+
+    func testAWriteThatNeverGotThroughTheProxyIsNotCalledPerhapsSaved() async throws {
+        let cluster = try start("cluster", file("local.pem"))
+        let proxy = try start("proxy")
+        try useClusters([.init(server: "https://\(Self.direct):\(cluster.port)", proxy: "http://127.0.0.1:\(proxy.port)")])
+        let client = K8sClient()
+        _ = try await client.connect()
+        proxy.stop()
+        try await Task.sleep(for: .milliseconds(300))
+        do {
+            try await client.patchConfigMapKey(namespace: "default", name: "settings", key: "a", value: "b", resourceVersion: "1")
+            XCTFail("saved")
+        } catch {
+            XCTAssertTrue(error.localizedDescription.hasPrefix("Through the proxy "), "\(error)")
+        }
+        XCTAssertEqual(cluster.events.filter { $0["method"] as? String == "PATCH" }.count, 0)
+    }
+
     func testTheClustersCertificateIsCheckedThroughTheProxyToo() async throws {
         let proxy = try start("proxy")
         for (certificate, name) in [("other.pem", nil), ("internal.pem", nil), ("internal.pem", "wrong.internal"),

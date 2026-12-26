@@ -1446,6 +1446,7 @@ final class AppState {
             configMapData = result.items
             configMapResourceVersion = result.resourceVersion
             configMapLoadError = nil
+            unanswered.remove(configMapKey(cm.namespace, cm.name))
         } catch {
             guard isStillSelected(kind: "ConfigMap", name: cm.name, namespace: cm.namespace) else {
                 loadingConfigMapData = false
@@ -1478,7 +1479,7 @@ final class AppState {
             }
             return true
         } catch {
-            showToast("Create failed: \(error.localizedDescription)", isError: true)
+            reportFailedWrite("Create failed", error)
             return false
         }
     }
@@ -1497,9 +1498,9 @@ final class AppState {
             return true
         } catch {
             if case K8sError.requestFailed(409, _) = error {
-                await reportConfigMapConflict(name: name, key: key)
+                await reportConfigMapConflict(namespace: namespace, name: name, key: key)
             } else {
-                showToast("Save failed: \(error.localizedDescription)", isError: true)
+                reportFailedWrite("Save failed", error, to: configMapKey(namespace, name))
             }
             return false
         }
@@ -1516,9 +1517,10 @@ final class AppState {
 
     /// Someone else wrote first. Show their values, so the next save is made
     /// knowing them.
-    private func reportConfigMapConflict(name: String, key: String) async {
+    private func reportConfigMapConflict(namespace: String, name: String, key: String) async {
+        let mine = unanswered.contains(configMapKey(namespace, name))
         await loadConfigMapData()
-        showToast("\(name) changed in the cluster since you opened it, so \(key) was not changed. The list now shows the current values: check them, then try again.",
+        showToast("\(name) changed in the cluster since you opened it\(mine ? Self.perhapsMine : ""), so \(key) was not changed. The list now shows the current values: check them, then try again.",
                   isError: true)
     }
 
@@ -1532,9 +1534,9 @@ final class AppState {
             await refreshCurrentResource()
         } catch {
             if case K8sError.requestFailed(409, _) = error {
-                await reportConfigMapConflict(name: name, key: key)
+                await reportConfigMapConflict(namespace: namespace, name: name, key: key)
             } else {
-                showToast("Delete failed: \(error.localizedDescription)", isError: true)
+                reportFailedWrite("Delete failed", error, to: configMapKey(namespace, name))
             }
         }
     }
@@ -1547,7 +1549,7 @@ final class AppState {
             showToast(suspended ? "\(cj.name) suspended" : "\(cj.name) resumed")
             await refreshCurrentResource()
         } catch {
-            showToast("Failed: \(error.localizedDescription)", isError: true)
+            reportFailedWrite("Failed", error)
         }
     }
 
@@ -1557,7 +1559,7 @@ final class AppState {
             showToast("\(cj.name) started — job \(job)")
             await refreshCurrentResource()
         } catch {
-            showToast("Run failed: \(error.localizedDescription)", isError: true)
+            reportFailedWrite("Run failed", error)
         }
     }
 
@@ -1843,6 +1845,7 @@ final class AppState {
             secretResourceVersion = result.resourceVersion
             let key = secretKey(secret)
             loadedSecretKey = key
+            if staleSecret == key { staleSecret = nil }
             if !hasChanges, let parked = parkedSecretEdits.removeValue(forKey: key) {
                 modifications = parked.modifications
                 deletions = parked.deletions
@@ -1851,6 +1854,10 @@ final class AppState {
                 // read: if the secret changed meanwhile, Apply must conflict.
                 secretResourceVersion = parked.resourceVersion
                 showToast("Restored \(changeCount) unapplied change\(changeCount == 1 ? "" : "s") to \(secret.name) in \(ns).")
+            }
+            if unanswered.remove(key) != nil, hasChanges {
+                dropArrivedEdits()
+                if !hasChanges { secretResourceVersion = result.resourceVersion }
             }
         } catch {
             guard load == secretLoad else { return }
@@ -2071,15 +2078,17 @@ final class AppState {
         do {
             let jsonData = try JSONSerialization.data(withJSONObject: parsed.jsonObject)
             try await client.applyRawResource(path: yamlResourcePath, jsonData: jsonData)
+            unanswered.remove("\(context)|\(yamlResourcePath)")
             showToast("YAML applied successfully")
             return true
         } catch {
             if case K8sError.requestFailed(409, _) = error {
-                showToast("It changed in the cluster since you opened it, so nothing was applied. Your edits are still in the editor.",
+                let mine = unanswered.contains("\(context)|\(yamlResourcePath)") ? Self.perhapsMine : ""
+                showToast("It changed in the cluster since you opened it\(mine), so nothing was applied. Your edits are still in the editor.",
                           isError: true)
             } else {
-                showToast("Failed to apply YAML — your edits are still in the editor. \(error.localizedDescription)",
-                          isError: true)
+                reportFailedWrite("Failed to apply YAML", error, to: "\(context)|\(yamlResourcePath)",
+                                  kept: "Your edits are still in the editor.")
             }
             return false
         }
@@ -2399,7 +2408,7 @@ final class AppState {
             showToast("Rolling restart initiated for \(dep.name)")
             startRolloutPolling(deploymentId: dep.id)
         } catch {
-            showToast("Restart failed: \(error.localizedDescription)", isError: true)
+            reportFailedWrite("Restart failed", error)
         }
     }
 
@@ -2505,7 +2514,7 @@ final class AppState {
             showToast("Scaled \(dep.name) to \(replicas) replicas")
             startRolloutPolling(deploymentId: dep.id)
         } catch {
-            showToast("Scale failed: \(error.localizedDescription)", isError: true)
+            reportFailedWrite("Scale failed", error)
         }
         scaling = false
     }
@@ -2678,7 +2687,7 @@ final class AppState {
             await loadResourcesForCurrentType()
         refreshSidebarCounts()
         } catch {
-            showToast("Delete failed: \(error.localizedDescription)", isError: true)
+            reportFailedWrite("Delete failed", error)
         }
     }
 
@@ -2770,6 +2779,15 @@ final class AppState {
         if ownsFlag { userRefreshInFlight = true }
         defer { if ownsFlag { userRefreshInFlight = false } }
         await loadResourcesForCurrentType(restartWatch: quietly, quietly: quietly)
+
+        // The values too, when a save has shown that they are old.
+        if selectedResourceType == .secrets, let secret = selectedSecret, staleSecret == secretKey(secret), !isLocked {
+            await loadSecretData()
+        }
+        if selectedResourceType == .configmaps, let cm = selectedConfigMap,
+           unanswered.contains(configMapKey(cm.namespace, cm.name)) {
+            await loadConfigMapData()
+        }
 
         // Keep the detail pane pointing at the refreshed copy of whatever is open,
         // matched by id — the value will have changed.
@@ -2899,15 +2917,18 @@ final class AppState {
             clearChanges()
             await loadSecretData()
         } catch {
-            // Keep the staged edits. The write was atomic, so nothing was applied —
-            // discarding them here would destroy work the user can still retry.
+            // Keep the staged edits: discarding them here would destroy work the
+            // user can still retry.
             if case K8sError.requestFailed(409, _) = error {
+                let mine = unanswered.contains(secretKey(secret)) ? Self.perhapsMine : ""
+                staleSecret = secretKey(secret)
                 showToast(
-                    "\(secret.name) changed in the cluster since you opened it. Reload to see the current values, then re-apply.",
+                    "\(secret.name) changed in the cluster since you opened it\(mine). Reload to see the current values, then re-apply.",
                     isError: true
                 )
             } else {
-                showToast("Save failed — your changes are still staged: \(error.localizedDescription)", isError: true)
+                if case K8sError.writeUnanswered = error { staleSecret = secretKey(secret) }
+                reportFailedWrite("Save failed", error, to: secretKey(secret), kept: "Your changes are still staged.")
             }
         }
     }
@@ -2935,6 +2956,42 @@ final class AppState {
         modifications = [:]
         deletions = []
         additions = [:]
+    }
+
+    // MARK: - Writes without an answer
+
+    /// What was written to when the answer got lost. The write may have arrived,
+    /// so a conflict on the next try may well be the user's own.
+    private var unanswered: Set<String> = []
+    private static let perhapsMine = ", perhaps by your own change before the connection broke"
+    /// The secret whose values on screen are known to be old. A refresh reads it again.
+    private var staleSecret: String?
+
+    private func configMapKey(_ namespace: String, _ name: String) -> String { "\(context)|configmap|\(namespace)|\(name)" }
+
+    /// Never says "failed" of a write that may have arrived.
+    private func reportFailedWrite(_ what: String, _ error: Error, to target: String? = nil, kept: String? = nil) {
+        var text = error.localizedDescription
+        switch error {
+        case K8sError.writeUnanswered:
+            if let target { unanswered.insert(target) }
+        case K8sError.jobStartUnanswered: break
+        default: text = "\(what): \(text)"
+        }
+        showToast([text, kept].compactMap { $0 }.joined(separator: " "), isError: true)
+    }
+
+    /// Staged edits that the cluster has by now are no longer changes.
+    private func dropArrivedEdits() {
+        let stored = Dictionary(uniqueKeysWithValues: secretData.map { ($0.key, $0) })
+        func arrived(_ key: String, _ value: String) -> Bool { stored[key].map { !$0.isBinary && $0.value == value } ?? false }
+        let before = changeCount
+        modifications = modifications.filter { !arrived($0.key, $0.value) }
+        additions = additions.filter { !arrived($0.key, $0.value) }
+        deletions = deletions.filter { stored[$0] != nil }
+        guard before > 0 else { return }
+        // All in one write, so all of them arrived or none.
+        showToast(hasChanges ? "Your change had not arrived. It is still staged." : "Your change had arrived.")
     }
 
     // MARK: - Auto-lock

@@ -35,6 +35,11 @@ enum K8sError: LocalizedError {
     case clusterSwitched(writing: Bool)
     /// "Run now" got no answer, so the job may or may not have been made.
     case jobStartUnanswered
+    /// A write went out and the answer is missing or says nothing certain (5xx).
+    /// It may have been carried out, so it is never sent again.
+    case writeUnanswered(String?)
+    /// A write that never left: the connection to the cluster was not made.
+    case notReached(String)
     case configParse(String)
     case authFailed(String)
     case requestFailed(Int, String)
@@ -52,6 +57,9 @@ enum K8sError: LocalizedError {
         case .clusterSwitched(let writing):
             return writing ? "You switched cluster; check whether the change was made." : "You switched cluster."
         case .jobStartUnanswered: return "No answer; check the jobs list before trying again."
+        case .writeUnanswered(let detail):
+            return "\(Self.sentence(detail ?? "The connection broke")) Your change may have arrived. Reload to see."
+        case .notReached(let msg): return msg
         case .configParse(let msg): return "Config parse error: \(msg)"
         case .authFailed(let msg): return "Auth failed: \(msg)"
         case .requestFailed(let code, let msg): return "HTTP \(code): \(Self.readable(msg))"
@@ -62,6 +70,10 @@ enum K8sError: LocalizedError {
 }
 
 extension K8sError {
+    private static func sentence(_ text: String) -> String {
+        text.last.map { ".!?".contains($0) } == true ? text : text + "."
+    }
+
     /// Kubernetes answers with a Status object. Its message is the part a person
     /// can use; the rest pushed it off the end of the toast.
     static func readable(_ body: String) -> String {
@@ -853,9 +865,13 @@ actor K8sClient {
     private static let baseRetryDelay: Double = 0.5
     private static let maxRetryDelay: Double = 8
     /// How long a read may wait without a byte. The API server gives up after
-    /// 60 seconds itself. Streams and writes keep the session's long limit: a
-    /// write that is tried again may already have arrived.
+    /// 60 seconds itself. Streams and writes keep the session's long limit.
     private static let readTimeout: TimeInterval = 90
+    /// A write through a proxy ends after this, as a proxy can stop to ask for a
+    /// password without a word from macOS. Three times what the API server gives
+    /// itself, so a slow write is not broken off. It is never sent again.
+    /// Shorter in tests.
+    nonisolated(unsafe) static var proxiedWriteTimeout: TimeInterval = 180
 
     /// Page size for list calls, and a ceiling on how many pages we'll follow so a
     /// pathological cluster can't spin this forever.
@@ -1549,7 +1565,7 @@ actor K8sClient {
                 on: connection,
                 retries: 0
             )
-        } catch K8sError.networkError, K8sError.requestFailed(504, _) {
+        } catch K8sError.writeUnanswered {
             throw K8sError.jobStartUnanswered
         }
         let createdMeta = (try? parseJSON(created))?["metadata"] as? [String: Any]
@@ -1871,6 +1887,7 @@ actor K8sClient {
         var attempt = 0
         let connection = try pinned ?? currentConnection()
         let round = givenUp
+        let writing = method != "GET"
 
         while true {
             let started = ContinuousClock.now
@@ -1878,20 +1895,26 @@ actor K8sClient {
                 try requireCurrent(connection)
                 let data = try await performRequest(path: path, method: method, body: body,
                                                     contentType: contentType, on: connection)
-                try requireCurrent(connection, writing: method != "GET")
+                try requireCurrent(connection, writing: writing)
                 noteAnswer(200)
                 return data
             } catch let error as K8sError {
                 // A switch breaks the request off, which looks like a network
                 // error. It is not one, and trying again would go elsewhere.
-                try requireCurrent(connection, writing: method != "GET")
+                try requireCurrent(connection, writing: writing)
                 if case .requestFailed(let status, _) = error { noteAnswer(status) }
-                guard attempt < retries, method != "GET" || round == givenUp,
+                guard attempt < retries, writing ? Self.mayRepeatWrite(after: error) : round == givenUp,
                       let delay = Self.retryDelay(for: error, attempt: attempt) else {
                     // Broken off by a switch of namespace, or a closed window, is
                     // no failure. Noted only now: one hiccup is none either.
-                    if case .networkError = error, !Task.isCancelled, round == givenUp {
+                    switch error {
+                    case .networkError, .notReached, .writeUnanswered(nil):
+                        guard !Task.isCancelled, round == givenUp else { break }
                         lastUnanswered = max(lastUnanswered ?? started, started)
+                    case .requestFailed(500..., _) where writing:
+                        // A server or a gateway in between gave up; the write may be stored.
+                        throw K8sError.writeUnanswered(error.localizedDescription)
+                    default: break
                     }
                     throw error
                 }
@@ -1899,6 +1922,18 @@ actor K8sClient {
                 try? await Task.sleep(for: .seconds(delay))
                 if Task.isCancelled { throw error }
             }
+        }
+    }
+
+    /// Only where it is certain that nothing was carried out: the connection was
+    /// never made, or the server turned the request away because of too many (429),
+    /// which it does before it looks at it. A lost answer, a timeout and every 5xx
+    /// leave it open. Sent twice, a save reads as someone else's change, and a new
+    /// object could be made twice.
+    static func mayRepeatWrite(after error: K8sError) -> Bool {
+        switch error {
+        case .notReached, .requestFailed(429, _): true
+        default: false
         }
     }
 
@@ -1919,10 +1954,10 @@ actor K8sClient {
             if code == 429 {
                 serverHint = Self.retryAfterSeconds(in: message)
             }
-        case .networkError:
+        case .networkError, .notReached:
             retryable = true
         case .noConfig, .noContext, .noCluster, .noUser, .contextMissing, .clusterSwitched,
-             .jobStartUnanswered, .configParse, .authFailed, .parseError:
+             .jobStartUnanswered, .writeUnanswered, .configParse, .authFailed, .parseError:
             retryable = false
         }
 
@@ -1981,7 +2016,12 @@ actor K8sClient {
         let proxy = (session.delegate as? K8sTLSDelegate)?.proxy
         // A proxy that starts to ask for a password mid-way is not reported by
         // macOS; the request just waits. So does one to a paused virtual machine.
-        if proxy != nil || method == "GET" { req.timeoutInterval = Self.readTimeout }
+        let writing = method != "GET"
+        if !writing {
+            req.timeoutInterval = Self.readTimeout
+        } else if proxy != nil {
+            req.timeoutInterval = Self.proxiedWriteTimeout
+        }
 
         do {
             // Pass the delegate explicitly: the async `data(for:)` form does not
@@ -1995,7 +2035,9 @@ actor K8sClient {
             let (data, response) = try await session.data(
                 for: req,
                 delegate: session.delegate as? URLSessionTaskDelegate)
-            try Self.requireProxied(session)
+            do { try Self.requireProxied(session) } catch let e as K8sError where writing {
+                throw K8sError.writeUnanswered(e.localizedDescription)
+            }
             if let http = response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
                 // A 401 right after we failed to build a client identity is not a
                 // credentials problem the user can fix by re-reading their token —
@@ -2042,6 +2084,14 @@ actor K8sClient {
                 // having actually recorded a refusal, which nothing else sets.
                 if let refusal = tlsDelegate.handshakeRefusal {
                     throw K8sError.networkError("\(AppConstants.appName) closed the connection: \(refusal).")
+                }
+                if writing, Self.beforeSending.contains(ns.code) {
+                    throw K8sError.notReached((proxy.map { "Through the proxy \($0.label): " } ?? "")
+                                              + error.localizedDescription)
+                }
+                // The certificate is checked before anything is sent.
+                if writing, !(NSURLErrorClientCertificateRequired...NSURLErrorSecureConnectionFailed).contains(ns.code) {
+                    throw K8sError.writeUnanswered(nil)
                 }
                 guard ns.code == NSURLErrorSecureConnectionFailed else {
                     throw K8sError.networkError((proxy.map { "Through the proxy \($0.label): " } ?? "")
@@ -2093,9 +2143,12 @@ actor K8sClient {
                     )
                 }
             }
-            throw K8sError.networkError(error.localizedDescription)
+            throw writing ? K8sError.writeUnanswered(nil) : K8sError.networkError(error.localizedDescription)
         }
     }
+
+    /// These say that no connection was made, so no request left this Mac.
+    private static let beforeSending = [NSURLErrorCannotFindHost, NSURLErrorDNSLookupFailed, NSURLErrorCannotConnectToHost]
 
     /// Stop using a session that went past its proxy. `ClusterProxy.canCarry`
     /// refuses the addresses known to do that; this is for one it does not know.
