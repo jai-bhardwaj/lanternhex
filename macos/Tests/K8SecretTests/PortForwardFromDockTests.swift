@@ -224,10 +224,16 @@ final class PortForwardFromDockTests: XCTestCase {
             ("AWS_REGION=eu-west-1 AWS_SECRET_ACCESS_KEY=wJal/rXUt+nFEMI AWS_PROFILE=shop", "AWS_REGION=eu-west-1 AWS_SECRET_ACCESS_KEY=[hidden] AWS_PROFILE=shop"),
             ("region: eu-west-1, secret_access_key: wJalrX, profile: shop", "region: eu-west-1, secret_access_key: [hidden], profile: shop"),
             (#"{"SecretAccessKey": "wJalrX", "Region": "eu-west-1"}"#, #"{"SecretAccessKey": "[hidden]", "Region": "eu-west-1"}"#),
+            ("{'SecretAccessKey': 'wJalrX', 'Region': 'eu-west-1'}", "{'SecretAccessKey': '[hidden]', 'Region': 'eu-west-1'}"),
+            ("AWS_SECRET_ACCESS_KEY='wJal/rXUt+nFEMI' AWS_PROFILE='shop'", "AWS_SECRET_ACCESS_KEY='[hidden]' AWS_PROFILE='shop'"),
+            ("{'token': 'abcdef', 'user': 'ada'}", "{'token': '[hidden]', 'user': 'ada'}"),
+            ("password='abcdef' user='ada'", "password='[hidden]' user='ada'"),
+            ("api-key: 'abcdefghijklmnop', region: 'eu'", "api-key: '[hidden]', region: 'eu'"),
         ] {
             XCTAssertEqual(KubectlMessage.readable(text), expected)
         }
-        for text in ["no access key found for profile shop", "secretKeyRef: shop-db", "proxy-url is not set",
+        for text in ["secrets 'api-key' not found", "'token' is not set in profile 'shop'", "can't read the password: 'no' given",
+                     "no access key found for profile shop", "secretKeyRef: shop-db", "proxy-url is not set",
                      "invalid configuration: no server found for cluster \"shop\""] {
             XCTAssertEqual(KubectlMessage.readable(text), text)
         }
