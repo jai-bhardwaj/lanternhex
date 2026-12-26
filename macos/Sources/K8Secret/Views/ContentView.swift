@@ -426,7 +426,8 @@ struct ContentView: View {
                 if state.showYAMLEditor {
                     scrim { state.requestCloseYAMLEditor() }
                     YAMLEditorView()
-                        .padding(Theme.panelMargin)
+                        .padding(.vertical, Theme.panelMargin)
+                        .padding(.horizontal, 24)
                         .transition(.scale(scale: 0.96).combined(with: .opacity))
                 }
             }

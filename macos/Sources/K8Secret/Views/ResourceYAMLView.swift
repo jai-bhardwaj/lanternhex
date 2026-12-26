@@ -91,16 +91,18 @@ struct ResourceYAMLView: View {
                         .textSelection(.enabled)
                         .padding(.horizontal, 16)
                         .padding(.vertical, 14)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(Theme.inset, in: RoundedRectangle(cornerRadius: 9))
-                        .overlay(RoundedRectangle(cornerRadius: 9)
-                            .strokeBorder(Theme.line, lineWidth: 1))
-                        .padding(.horizontal, DetailMetrics.edge)
-                        .padding(.bottom, 24)
                         .frame(minWidth: viewport.size.width, minHeight: viewport.size.height,
                                alignment: .topLeading)
                 }
                 }
+                // The box stands still between the pane's edges, and long lines
+                // scroll inside it.
+                .background(Theme.inset)
+                .clipShape(RoundedRectangle(cornerRadius: 9))
+                .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(Theme.line, lineWidth: 1))
+                .rowPart("yaml box")
+                .padding(.horizontal, DetailMetrics.edge)
+                .padding(.bottom, 16)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)

@@ -24,7 +24,7 @@ struct YAMLEditorView: View {
                         .foregroundStyle(Theme.text)
                         .lineLimit(1)
                         .truncationMode(.middle)
-                    HStack(spacing: 6) {
+                    FlowLayout(spacing: 6) {
                         Text("Applied as one write, on the version you opened")
                             .font(.system(size: 11))
                             .foregroundStyle(Theme.text3)
@@ -39,7 +39,6 @@ struct YAMLEditorView: View {
                             .padding(.vertical, 2)
                             .background(Theme.soft(Theme.warn), in: Capsule())
                     }
-                    .lineLimit(1)
                 }
 
                 Spacer(minLength: 12)
@@ -64,7 +63,7 @@ struct YAMLEditorView: View {
                         .disabled(state.saving)
                 }
             }
-            .padding(.horizontal, 20)
+            .padding(.horizontal, 24)
             .padding(.vertical, 14)
             .overlay(alignment: .bottom) { Theme.line.frame(height: 1) }
 
@@ -82,8 +81,8 @@ struct YAMLEditorView: View {
                 // TextEditor on a String can't carry colour at all, so the
                 // editor was plain white while the read-only tab was coloured.
                 YAMLCodeEditor(text: $editedYAML, focusToken: focusToken)
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 6)
+                    // With the text view's own 13 the text starts at 24.
+                    .padding(.horizontal, 11)
                     .background(Theme.inset)
                     .onChange(of: editedYAML) { _, newValue in
                         hasEdits = newValue != state.rawYAML
@@ -95,8 +94,8 @@ struct YAMLEditorView: View {
         }
         // Bounded, not fixed: a hard 720×540 overflowed a window at the app's
         // own minimum size, clipping the editor's own Close button.
-        .frame(maxWidth: 720, maxHeight: 540)
-        .padding(24)
+        .frame(maxWidth: 768, maxHeight: 588)
+        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
         .popGlass(radius: 20)
         .shadow(color: .black.opacity(0.4), radius: 40, y: 20)
         // The editor fetches its own manifest and follows it in. It used to
@@ -163,7 +162,7 @@ struct YAMLCodeEditor: NSViewRepresentable {
         view.font = YAMLColors.font
         view.textColor = YAMLColors.plain
         view.insertionPointColor = YAMLColors.key
-        view.textContainerInset = NSSize(width: 8, height: 8)
+        view.textContainerInset = NSSize(width: 8, height: 12)
         // YAML is code: no smart quotes, dashes or replacements, which
         // silently turned "value" into a different string.
         view.isAutomaticQuoteSubstitutionEnabled = false
