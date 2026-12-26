@@ -147,9 +147,26 @@ struct ServicePortCard: View {
     static let oneLineFrom: CGFloat = 480
     static let box: CGFloat = 58
 
+    /// The width of a service's Target boxes. A number fits into 58; a name, up to
+    /// 15 letters, is there to be read and compared, so the box grows for it.
+    static func targetBox(_ ports: [ServicePort]) -> CGFloat {
+        let font = NSFont.monospacedSystemFont(ofSize: 12, weight: .semibold)
+        let widest = ports.map { ($0.targetPort as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0
+        return max(box, ceil(widest) + 10)
+    }
+
+    /// One form for all ports: two lines in a narrow pane, or when one line
+    /// would leave the name less than 60.
+    static func takesTwoLines(_ ports: [ServicePort], pane: CGFloat) -> Bool {
+        let boxes = box + 16 + targetBox(ports) + (ports.contains { $0.nodePort != nil } ? 16 + box : 0)
+        let name = pane - 2 * DetailMetrics.edge - 20 - boxes - 84 - 38 - 3 * 8
+        return pane < oneLineFrom || name < 60
+    }
+
     let port: ServicePort
     let forward: PortForward?
     let twoLines: Bool
+    let targetBox: CGFloat
     /// Another port of the service has a node port: keep its place free here.
     var nodePorts = false
     let start: () -> Void
@@ -188,7 +205,7 @@ struct ServicePortCard: View {
         HStack(spacing: 3) {
             numberBox("\(port.port)", color: Theme.cpu, label: "Port")
             arrow
-            numberBox(port.targetPort, color: Theme.ok, label: "Target")
+            numberBox(port.targetPort, color: Theme.ok, label: "Target", width: targetBox)
             if let node = port.nodePort {
                 arrow
                 numberBox("\(node)", color: Theme.warn, label: "Node")
@@ -208,16 +225,13 @@ struct ServicePortCard: View {
             .accessibilityHidden(true)
     }
 
-    private func numberBox(_ value: String, color: Color, label: String) -> some View {
+    private func numberBox(_ value: String, color: Color, label: String, width: CGFloat = box) -> some View {
         VStack(spacing: 1) {
-            // A number fits. A target may also be a name of up to 15 letters.
             Text(verbatim: value)
                 .font(.system(size: 12, weight: .semibold, design: .monospaced))
                 .foregroundStyle(color)
-                .lineLimit(1)
-                .minimumScaleFactor(0.75)
+                .fixedSize()
                 .rowPart("port \(label) \(port.port)")
-                .tip(value.count > 7 ? value : "")
             Text(label)
                 .font(.system(size: 10.5, design: .monospaced))
                 .foregroundStyle(Theme.text3)
@@ -225,7 +239,7 @@ struct ServicePortCard: View {
         }
         .padding(.horizontal, 4)
         .padding(.vertical, 4)
-        .frame(width: Self.box)
+        .frame(width: width)
         .background(color.opacity(0.08), in: RoundedRectangle(cornerRadius: 6))
         .accessibilityElement(children: .combine)
     }

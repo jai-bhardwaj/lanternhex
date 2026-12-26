@@ -71,19 +71,25 @@ final class PanelTests: XCTestCase {
     }
 
     func testEveryPortCardHasOneFormInEveryState() async throws {
-        for pane: CGFloat in [340, 420, 479, 480, 560, 900] {
-            let width = pane - 48, two = pane < ServicePortCard.oneLineFrom
+        for word in ["65535", "http-metrics-ex"] {
+        for pane: CGFloat in [360, 420, 479, 480, 541, 560, 900] {
+            let ports = Self.states.indices.map { i in
+                ServicePort(name: i == 1 ? "" : "http-metrics-ex", protocol_: i == 2 ? "SCTP" : "TCP", port: 31000 + i,
+                            targetPort: i == 2 ? word : "65535", nodePort: i == 3 ? nil : 32767)
+            }
+            let width = pane - 48, two = ServicePortCard.takesTwoLines(ports, pane: pane), box = ServicePortCard.targetBox(ports)
+            XCTAssertEqual(box > ServicePortCard.box, word != "65535", "only a word makes the box grow")
+            if word == "65535" { XCTAssertEqual(two, pane < ServicePortCard.oneLineFrom) }
             let cards = VStack(spacing: 8) {
                 ForEach(Array(Self.states.enumerated()), id: \.offset) { i, state in
-                    let port = ServicePort(name: i == 1 ? "" : "http-metrics-ex", protocol_: i == 2 ? "SCTP" : "TCP", port: 31000 + i,
-                                           targetPort: "65535", nodePort: i == 3 ? nil : 32767)
-                    ServicePortCard(port: port, forward: self.forward(state.1, port: port.port), twoLines: two, nodePorts: true, start: {}, open: {})
+                    ServicePortCard(port: ports[i], forward: self.forward(state.1, port: ports[i].port), twoLines: two, targetBox: box,
+                                    nodePorts: true, start: {}, open: {})
                 }
             }
             let parts = try await measure(cards, AppState(), CGSize(width: width, height: 700), until: "port card")
             func x(_ part: String, _ i: Int) throws -> CGRect { try XCTUnwrap(parts["\(part) \(31000 + i)"], "\(pane): \(part) \(i)").frame }
             for i in Self.states.indices {
-                let place = "pane \(pane), \(Self.states[i].0)"
+                let place = "\(word), pane \(pane), \(Self.states[i].0)"
                 XCTAssertEqual(try x("port card", i).width, width, accuracy: 0.6, place)
                 XCTAssertEqual(try x("port card", i).height, try x("port card", 0).height, accuracy: 0.6, "\(place): one form")
                 for part in ["port Port", "port Target", "port state", "port transport"] + (i == 3 ? [] : ["port Node"]) {
@@ -94,12 +100,15 @@ final class PanelTests: XCTestCase {
                     XCTAssertLessThanOrEqual(r.frame.maxX, width - 9.4, "\(place): \(part)")
                 }
                 XCTAssertEqual(try x("port Port", i).midX, try x("port Port", 0).midX, accuracy: 0.6, "\(place): numbers at one place")
+                XCTAssertEqual(try x("port Target", i).midX, try x("port Target", 0).midX, accuracy: 0.6, "\(place): targets at one place")
+                if !two, i != 1 { XCTAssertGreaterThanOrEqual(try x("port Port", i).minX - 10, 60, "\(place): room for the name") }
                 XCTAssertEqual(try x("port transport", i).maxX, width - 10, accuracy: 0.6, place)
                 XCTAssertLessThanOrEqual(try x("port state", i).maxX, try x("port transport", i).minX, place)
                 if !two { XCTAssertLessThanOrEqual(try x(i == 3 ? "port Target" : "port Node", i).maxX, try x("port state", i).minX, place) }
                 let shown = try x("port state", i), number = try x("port Port", i)
                 XCTAssertEqual(shown.midY > number.maxY || shown.midY < number.minY, two, "\(place): lines")
             }
+        }
         }
     }
 

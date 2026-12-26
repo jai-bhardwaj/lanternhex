@@ -209,7 +209,8 @@ struct ServiceDetailView: View {
 
             ForEach(svc.ports, id: \.self) { port in
                 ServicePortCard(port: port, forward: forward(svc, port),
-                                twoLines: paneWidth < ServicePortCard.oneLineFrom,
+                                twoLines: ServicePortCard.takesTwoLines(svc.ports, pane: paneWidth),
+                                targetBox: ServicePortCard.targetBox(svc.ports),
                                 nodePorts: svc.ports.contains { $0.nodePort != nil },
                                 start: { startForward(svc, port) }, open: { openForward(svc, port) })
             }
