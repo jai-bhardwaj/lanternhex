@@ -208,6 +208,32 @@ struct PaneHeader<Trailing: View>: View {
     }
 }
 
+/// Overview and Events: the title of the lists at the lists' height, and a line
+/// under it that says where one is.
+struct PageTitle: View {
+    let title: String
+    let subtitle: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title)
+                .font(.system(size: 26, weight: .medium))
+                .kerning(-0.39)
+                .foregroundStyle(Theme.text)
+                .fixedSize()
+                .rowPart("title")
+                .frame(height: 32)
+            Text(verbatim: subtitle)
+                .font(.system(size: 11.5))
+                .foregroundStyle(Theme.text2)
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .rowPart("subtitle")
+                .tip(subtitle)
+        }
+    }
+}
+
 extension PaneHeader where Trailing == EmptyView {
     init(title: String, subtitle: String, changeScope: (() -> Void)? = nil) {
         self.init(title: title, subtitle: subtitle, changeScope: changeScope) { EmptyView() }
