@@ -24,13 +24,24 @@ struct ResourceYAMLView: View {
         AppState.apiPath(for: type, namespace: namespace, name: name)
     }
 
+    /// Said beside the button, where it is read before the click. The editor has
+    /// to show the values: its text is what gets written back.
+    static func editNote(for type: ResourceType, canEdit: Bool) -> String? {
+        type == .secrets && canEdit ? "Edit shows all values until you close the editor." : nil
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
                 if type == .secrets {
-                    Label("Values redacted", systemImage: "eye.slash")
-                        .font(.system(size: 11))
-                        .foregroundStyle(Theme.text3)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Label("Values redacted", systemImage: "eye.slash")
+                        if let note = Self.editNote(for: type, canEdit: onEdit != nil) {
+                            Text(note).fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    .font(.system(size: 11))
+                    .foregroundStyle(Theme.text3)
                 }
                 Spacer()
                 if let onEdit {
