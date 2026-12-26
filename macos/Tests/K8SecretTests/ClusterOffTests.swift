@@ -191,7 +191,7 @@ final class ClusterOffTests: FakeClusterTestCase {
         cluster.freeze()
         try await eventually("not reachable") { state.clusterUnreachable }
         let off = Date()
-        try await Task.sleep(for: .seconds(5))
+        try await Task.sleep(for: .seconds(11))   // longer than the 10 s of the Overview's poll
         let tries = cluster.requests.filter { $0.at > off }
         XCTAssertEqual(Set(tries.map(\.path)), ["/version"], "everything else waits")
         XCTAssertTrue(tries.allSatisfy { $0.authorization == nil }, "no login goes along")
@@ -305,17 +305,26 @@ final class ClusterOffTests: FakeClusterTestCase {
     }
 
     func testACancelledRequestIsNoFailure() async throws {
+        // Broken off in its last try, where nothing but the cancelling tells it from a failure.
+        let last = 4
+        final class Tries: @unchecked Sendable { var count = 0 }
+        let tries = Tries()
         let cluster = try fake { method, path in
-            path == "/api/v1/namespaces/shop/secrets" ? .silence : FakeCluster.openCluster(method, path)
+            guard path == "/api/v1/namespaces/shop/secrets" else { return FakeCluster.openCluster(method, path) }
+            tries.count += 1
+            return tries.count < last ? .json(503, [:]) : .silence
         }
         try useContexts([("lab", cluster.server, "default")])
-        let state = await window(quiet: .seconds(600))
-        await state.selectDestination(.resource(.secrets))
-        let reading = Task { await state.openNamespace(named: "shop") }
-        try await eventually("the read is under way") { cluster.paths.contains("/api/v1/namespaces/shop/secrets") }
+        // The client alone: a window would ask at once, and the answer would hide it.
+        let client = K8sClient()
+        _ = try await client.connect(context: "lab")
+        let reading = Task { _ = try? await client.listSecrets(namespace: "shop") }
+        try await eventually("the last try", within: 15) {
+            tries.count == last
+        }
         reading.cancel()
-        _ = await reading.value
-        let signs = await state.client.signs(quietAfter: .seconds(600))
+        await reading.value
+        let signs = await client.signs(quietAfter: .seconds(600))
         XCTAssertEqual(signs, .answering)
     }
 
@@ -339,8 +348,13 @@ final class ClusterOffTests: FakeClusterTestCase {
         let state = await window("one")
         one.freeze()
         try await eventually("not reachable") { state.clusterUnreachable }
+        // At once, and not only when the watch looks again.
+        let tick = state.watchTimes.tick
+        state.watchTimes.tick = .seconds(3)
+        try await Task.sleep(for: .milliseconds(600))
         await state.switchContext("two")
         assertOn(state)
+        state.watchTimes.tick = tick
         // The old one's late answers, and then its end, say nothing about the new one.
         one.thaw()
         one.stop()
