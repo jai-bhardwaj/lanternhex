@@ -179,7 +179,8 @@ struct ServiceDetailView: View {
                 }
             } else if existing?.status == .starting {
                 HStack(spacing: 6) {
-                    ProgressView().controlSize(.small)
+                    // Not a wheel: two of them took most of a processor here.
+                    Circle().fill(Theme.warn).frame(width: 6, height: 6)
                     Text("Starting port forward…")
                         .font(.system(size: 11, design: .monospaced))
                         .foregroundStyle(Theme.text2)
@@ -412,7 +413,7 @@ struct ServiceDetailView: View {
 
             case .starting:
                 HStack(spacing: 4) {
-                    ProgressView().controlSize(.mini).scaleEffect(0.6)
+                    Circle().fill(Theme.warn).frame(width: 5, height: 5)
                     Text("starting")
                         .font(.system(size: 10.5, design: .monospaced))
                         .foregroundStyle(Theme.text2)

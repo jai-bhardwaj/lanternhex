@@ -731,15 +731,11 @@ struct PortForwardChip: View {
     let forward: PortForward
     @State private var hovering = false
     @State private var stopHovering = false
-    @State private var pulse = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         HStack(spacing: 8) {
-            Circle()
-                .fill(forward.status == .active ? Theme.ok : Theme.warn)
-                .frame(width: 6, height: 6)
-                .opacity(pulse ? 0.35 : 1)
+            PulsingDot(color: forward.status == .active ? Theme.ok : Theme.warn,
+                       pulses: forward.status == .active)
             Text(":\(String(forward.localPort)) → \(forward.displayName):\(String(forward.remotePort))")
                 .font(.system(size: 11.5, design: .monospaced))
                 .foregroundStyle(Theme.text2)
@@ -764,10 +760,6 @@ struct PortForwardChip: View {
         .padding(.vertical, 6)
         .background(hovering ? Theme.inset : Color.clear, in: RoundedRectangle(cornerRadius: 7))
         .onHover { hovering = $0 }
-        .onAppear {
-            guard forward.status == .active, !reduceMotion else { return }
-            withAnimation(.easeInOut(duration: 1.0).repeatForever()) { pulse = true }
-        }
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Forwarding localhost \(forward.localPort) to \(forward.displayName)")
     }

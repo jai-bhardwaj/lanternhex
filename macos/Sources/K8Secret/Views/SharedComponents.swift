@@ -14,15 +14,13 @@ struct StatusPill: View {
     let color: Color
     var pulses = false
 
-    @State private var dim = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
     var body: some View {
         HStack(spacing: 5) {
-            Circle()
-                .fill(color)
-                .frame(width: 5, height: 5)
-                .opacity(pulses && dim ? 0.35 : 1)
+            if pulses {
+                PulsingDot(color: color, size: 5, period: 0.9)
+            } else {
+                Circle().fill(color).frame(width: 5, height: 5)
+            }
             Text(text)
                 .font(.system(size: 10.5, weight: .semibold))
                 .lineLimit(1)
@@ -32,10 +30,6 @@ struct StatusPill: View {
         .padding(.horizontal, 8)
         .padding(.vertical, 2.5)
         .background(Theme.soft(color), in: Capsule())
-        .onAppear {
-            guard pulses, !reduceMotion else { return }
-            withAnimation(.easeInOut(duration: 0.9).repeatForever()) { dim = true }
-        }
         .accessibilityLabel(text)
     }
 }
