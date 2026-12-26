@@ -87,6 +87,28 @@ final class DetailPaneTests: XCTestCase {
         return meter.parts
     }
 
+    /// The ports have two forms. A pane made narrow while it is open must change to the other one.
+    func testAPaneMadeNarrowKeepsItsPortsInside() async throws {
+        let meter = RowPartMeter()
+        let (state, view) = try await pane(.services, name: "web", namespace: "shop")
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 900, height: 900), styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(rootView: view.environment(state).environment(\.rowPartMeter, meter)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top))
+        defer { window.contentView = nil; window.close() }
+        for width in [900, 360, 480, 479, 900, 408] as [CGFloat] {
+            window.setContentSize(NSSize(width: width, height: 900))
+            for _ in 0..<10 {
+                window.contentView?.layoutSubtreeIfNeeded()
+                try await Task.sleep(for: .milliseconds(20))
+            }
+            let card = try XCTUnwrap(meter.parts["port card 9090"]).frame
+            XCTAssertEqual(card.minX, DetailMetrics.edge, accuracy: 0.6, "pane \(width)")
+            XCTAssertEqual(card.maxX, width - DetailMetrics.edge, accuracy: 0.6, "pane \(width)")
+            XCTAssertEqual(card.height > 70, width < ServicePortCard.oneLineFrom, "pane \(width): the form of the card")
+        }
+    }
+
     func testEverythingInEveryPaneKeepsToOneLeftAndOneRightEdge() async throws {
         let edge = DetailMetrics.edge
         for type in ResourceType.allCases {

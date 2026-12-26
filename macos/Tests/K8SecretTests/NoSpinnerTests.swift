@@ -8,7 +8,9 @@ final class NoSpinnerTests: XCTestCase {
     func testAServiceShowsNoWheelInAnyStateOfAForward() throws {
         let file = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("Sources/K8Secret/Views")
-        XCTAssertFalse(try String(contentsOf: file.appendingPathComponent("ServiceDetailView.swift"), encoding: .utf8).contains("ProgressView"))
+        for name in ["ServiceDetailView.swift", "ServicePortViews.swift"] {
+            XCTAssertFalse(try String(contentsOf: file.appendingPathComponent(name), encoding: .utf8).contains("ProgressView"), name)
+        }
         // Endless animations belong to macOS (PulsingDot), not to SwiftUI.
         for name in try FileManager.default.contentsOfDirectory(atPath: file.path) where name.hasSuffix(".swift") {
             XCTAssertFalse(try String(contentsOf: file.appendingPathComponent(name), encoding: .utf8).contains("repeatForever"), name)

@@ -53,4 +53,94 @@ final class PanelTests: XCTestCase {
             }
         }
     }
+
+    // MARK: - Ports and port-forward
+
+    private static let states: [(String, PortForward.Status?)] =
+        [("none", nil), ("starting", .starting), ("active", .active), ("reconnecting", .reconnecting), ("failed", .failed)]
+    private static let failure = "error: unable to forward port because pod is not running. Current status=Pending; the connection to the server 127.0.0.1:18621 was refused"
+
+    private func forward(_ status: PortForward.Status?, port: Int, path: String = "") -> PortForward? {
+        status.map {
+            var f = PortForward(context: "c", namespace: "n", target: "svc/s", displayName: "s", remotePort: port, localPort: 54321)
+            f.status = $0
+            f.path = path
+            if $0 == .failed { f.error = Self.failure }
+            return f
+        }
+    }
+
+    func testEveryPortCardHasOneFormInEveryState() async throws {
+        for pane: CGFloat in [340, 420, 479, 480, 560, 900] {
+            let width = pane - 48, two = pane < ServicePortCard.oneLineFrom
+            let cards = VStack(spacing: 8) {
+                ForEach(Array(Self.states.enumerated()), id: \.offset) { i, state in
+                    let port = ServicePort(name: i == 1 ? "" : "http-metrics-ex", protocol_: i == 2 ? "SCTP" : "TCP", port: 31000 + i,
+                                           targetPort: "65535", nodePort: i == 3 ? nil : 32767)
+                    ServicePortCard(port: port, forward: self.forward(state.1, port: port.port), twoLines: two, nodePorts: true, start: {}, open: {})
+                }
+            }
+            let parts = try await measure(cards, AppState(), CGSize(width: width, height: 700), until: "port card")
+            func x(_ part: String, _ i: Int) throws -> CGRect { try XCTUnwrap(parts["\(part) \(31000 + i)"], "\(pane): \(part) \(i)").frame }
+            for i in Self.states.indices {
+                let place = "pane \(pane), \(Self.states[i].0)"
+                XCTAssertEqual(try x("port card", i).width, width, accuracy: 0.6, place)
+                XCTAssertEqual(try x("port card", i).height, try x("port card", 0).height, accuracy: 0.6, "\(place): one form")
+                for part in ["port Port", "port Target", "port state", "port transport"] + (i == 3 ? [] : ["port Node"]) {
+                    let r = try XCTUnwrap(parts["\(part) \(31000 + i)"])
+                    XCTAssertGreaterThanOrEqual(r.frame.width, r.whole.width - 0.6, "\(place): \(part) is cut")
+                    XCTAssertGreaterThanOrEqual(r.frame.height, r.whole.height - 0.6, "\(place): \(part)")
+                    XCTAssertGreaterThanOrEqual(r.frame.minX, 9.4, "\(place): \(part)")
+                    XCTAssertLessThanOrEqual(r.frame.maxX, width - 9.4, "\(place): \(part)")
+                }
+                XCTAssertEqual(try x("port Port", i).midX, try x("port Port", 0).midX, accuracy: 0.6, "\(place): numbers at one place")
+                XCTAssertEqual(try x("port transport", i).maxX, width - 10, accuracy: 0.6, place)
+                XCTAssertLessThanOrEqual(try x("port state", i).maxX, try x("port transport", i).minX, place)
+                if !two { XCTAssertLessThanOrEqual(try x(i == 3 ? "port Target" : "port Node", i).maxX, try x("port state", i).minX, place) }
+                let shown = try x("port state", i), number = try x("port Port", i)
+                XCTAssertEqual(shown.midY > number.maxY || shown.midY < number.minY, two, "\(place): lines")
+            }
+        }
+    }
+
+    func testTheForwardLineCutsOnlyThePath() async throws {
+        for pane: CGFloat in [340, 420, 480, 604, 900] {
+            let width = pane - 48
+            for (what, status) in Self.states {
+                for path in ["", "/admin", "/admin/queues/customer-notifications/production/europe/overview?tab=all"] {
+                    let line = ServiceForwardLine(forward: forward(status, port: 80, path: path), start: {}, stop: {}, open: {},
+                                                  pathField: PortForwardPathField(context: "none", namespace: "n", target: "svc/none", remotePort: 80))
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    let place = "pane \(pane), \(what), \(path.count)"
+                    let parts = try await measure(line, AppState(), CGSize(width: width, height: 300), until: "forward field")
+                    let field = try XCTUnwrap(parts["forward field"], place).frame
+                    XCTAssertGreaterThanOrEqual(field.width, 119.4, place)
+                    XCTAssertEqual(field.maxX, width, accuracy: 0.6, "\(place): the field takes the rest")
+                    for part in ["forward button", "forward host"] {
+                        guard let r = parts[part] else { continue }
+                        XCTAssertGreaterThanOrEqual(r.frame.width, r.whole.width - 0.6, "\(place): \(part) is cut")
+                        XCTAssertLessThan(r.frame.height, 29, "\(place): \(part)")
+                    }
+                    XCTAssertEqual(parts["forward host"] != nil, status == .active, place)
+                    if let cut = parts["forward path"] { XCTAssertLessThan(cut.frame.height, 16, place); XCTAssertLessThanOrEqual(cut.frame.maxX, width, place) }
+                    if status == .failed {
+                        let error = try XCTUnwrap(parts["forward error"], place)
+                        XCTAssertGreaterThanOrEqual(error.frame.minY, field.maxY, "\(place): on its own line")
+                        if error.whole.width > width { XCTAssertGreaterThan(error.frame.height, error.whole.height * 1.8, "\(place): not cut") }
+                    }
+                }
+            }
+        }
+    }
+
+    func testTheSidebarKeepsTheLocalPortWhole() async throws {
+        for (what, status) in Self.states.dropFirst() {
+            var f = PortForward(context: "c", namespace: "n", target: "svc/s", displayName: "checkout-session-reconciliation", remotePort: 31000, localPort: 54321)
+            f.status = try XCTUnwrap(status)
+            let parts = try await measure(PortForwardChip(forward: f), AppState(), CGSize(width: 188, height: 40), until: "chip port")
+            let port = try XCTUnwrap(parts["chip port"])
+            XCTAssertGreaterThanOrEqual(port.frame.width, port.whole.width - 0.6, what)
+            XCTAssertGreaterThan(try XCTUnwrap(parts["chip name"]).frame.width, 60, what)
+        }
+    }
 }
