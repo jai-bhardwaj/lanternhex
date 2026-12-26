@@ -150,6 +150,7 @@ struct StatCard: View {
         .shadow(color: .black.opacity(0.28), radius: 14, y: 8)
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(label): \(value)\(suffix ?? "")")
+        .rowPart("card \(label)")
     }
 }
 
@@ -505,7 +506,7 @@ struct UnderlineTabBar<Tab: Hashable>: View {
             }
             Spacer()
         }
-        .padding(.horizontal, 20)
+        .padding(.horizontal, DetailMetrics.edge)
         .overlay(alignment: .bottom) { Theme.line.frame(height: 1) }
         .motion(Motion.stateChange, value: selection)
     }
@@ -530,6 +531,7 @@ struct UnderlineTabBar<Tab: Hashable>: View {
                         if isActive {
                             accent
                                 .frame(height: 2)
+                                .rowPart("tabLine")
                                 .matchedGeometryEffect(id: "underline", in: namespace)
                         }
                     }
@@ -661,21 +663,25 @@ struct DetailBreadcrumb: View {
     var namespace: String? = nil
 
     var body: some View {
+        let scope = namespace ?? (state.allNamespaces ? "all" : (state.selectedNamespace?.name ?? "—"))
         HStack(spacing: 5) {
             Text(state.context)
-            Text("/").foregroundStyle(Theme.text3)
-            Text(namespace ?? (state.allNamespaces ? "all" : (state.selectedNamespace?.name ?? "—")))
-            Text("/").foregroundStyle(Theme.text3)
-            Text(type)
+            Text("/").fixedSize()
+            Text(scope)
+            Text("/").fixedSize()
+            Text(type).fixedSize()
         }
         .font(.system(size: 11))
         .foregroundStyle(Theme.text3)
         .lineLimit(1)
+        .truncationMode(.middle)
+        .tip("\(state.context) / \(scope) / \(type)")
     }
 }
 
 /// The prototype's SPEC/PLACEMENT row: muted label column, mono value.
 struct KVDetailRow: View {
+    static let labelWidth: CGFloat = 170
     let label: String
     let value: String
 
@@ -684,7 +690,7 @@ struct KVDetailRow: View {
             Text(label)
                 .font(.system(size: 12.5))
                 .foregroundStyle(Theme.text3)
-                .frame(width: 170, alignment: .leading)
+                .frame(width: Self.labelWidth, alignment: .leading)
             Text(value)
                 .font(.system(size: 12.5, design: .monospaced))
                 .foregroundStyle(Theme.text)
@@ -722,21 +728,12 @@ extension View {
     /// One rule for every resource name in a list, menu or row: wrap onto a
     /// second line rather than cut (Kubernetes names break cleanly at their
     /// hyphens), cut in the middle only past two lines, and always show the
-    /// whole name on hover. Detail headers use `fullName()` instead.
+    /// whole name on hover. Detail headers use `detailName()` instead.
     func resourceName(_ name: String, lines: Int = 2) -> some View {
         self
             .lineLimit(lines)
             .truncationMode(.middle)
             .fixedSize(horizontal: false, vertical: true)
             .tip(name)
-    }
-
-    /// A selected resource's name in its detail header: always in full,
-    /// wrapping as needed, and selectable for copying.
-    func fullName() -> some View {
-        self
-            .lineLimit(nil)
-            .fixedSize(horizontal: false, vertical: true)
-            .textSelection(.enabled)
     }
 }

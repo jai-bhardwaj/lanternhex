@@ -68,21 +68,10 @@ struct IngressDetailView: View {
     var body: some View {
         if let ing = state.selectedIngress {
             VStack(spacing: 0) {
-                VStack(alignment: .leading, spacing: 6) {
-                    DetailBreadcrumb(type: "ingresses", namespace: ing.namespace)
-                    HStack(spacing: 10) {
-                        Text(verbatim: ing.name)
-                            .font(.system(size: 17, weight: .bold, design: .monospaced))
-                            .kerning(-0.25)
-                            .fullName()
-                        StatusPill(text: ing.tls ? "TLS terminated" : "no TLS",
-                                   color: ing.tls ? Theme.ok : Theme.warn)
-                        Spacer()
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 20)
-                .padding(.top, 16)
+                DetailHeader(type: "ingresses", namespace: ing.namespace, name: ing.name) {
+                    StatusPill(text: ing.tls ? "TLS terminated" : "no TLS",
+                               color: ing.tls ? Theme.ok : Theme.warn)
+                } actions: {}
 
                 UnderlineTabBar(tabs: DetailTab.allCases.map { ($0, $0.rawValue) }, selection: $tab)
                     .padding(.top, 6)
@@ -106,7 +95,7 @@ struct IngressDetailView: View {
                         pathsTable(ing)
                     }
                 }
-                .padding(20)
+                .padding(DetailMetrics.edge)
                 .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }

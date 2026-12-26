@@ -29,9 +29,11 @@ struct ServiceDetailView: View {
 
     private func detailContent(_ svc: K8sService) -> some View {
         VStack(spacing: 0) {
-            headerSection(svc)
-                .padding(.horizontal, 24)
-                .padding(.top, 16)
+            DetailHeader(type: "services", namespace: svc.namespace, name: svc.name) {
+                headerStatus(svc)
+            } actions: {
+                headerActions(svc)
+            }
 
             UnderlineTabBar(tabs: DetailTab.allCases.map { ($0, $0.rawValue) },
                             selection: $tab)
@@ -79,52 +81,28 @@ struct ServiceDetailView: View {
         .navigationTitle(svc.name)
     }
 
-    private func headerSection(_ svc: K8sService) -> some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 16) {
-                headerInfo(svc)
-                Spacer(minLength: 12)
-                headerActions(svc)
-            }
-            VStack(alignment: .leading, spacing: 10) {
-                headerInfo(svc)
-                HStack(spacing: 8) { headerActions(svc) }
-            }
+    @ViewBuilder
+    private func headerStatus(_ svc: K8sService) -> some View {
+        HStack(spacing: 4) {
+            Circle().fill(typeColor(svc)).frame(width: 6, height: 6)
+            Text(svc.type)
+                .font(.system(size: 11, weight: .semibold, design: .monospaced))
         }
-    }
+        .foregroundStyle(typeColor(svc))
+        .padding(.horizontal, 8)
+        .padding(.vertical, 3)
+        .background(typeColor(svc).opacity(0.12), in: Capsule())
+        .fixedSize()
 
-    private func headerInfo(_ svc: K8sService) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            DetailBreadcrumb(type: "services", namespace: svc.namespace)
-                .padding(.bottom, 2)
-            Text(svc.name)
-                .font(.system(size: 17, weight: .bold, design: .monospaced))
-                .kerning(-0.25)
-                .fullName()
+        Label("\(svc.ports.count) port\(svc.ports.count == 1 ? "" : "s")", systemImage: "arrow.left.arrow.right")
+            .font(.system(size: 11, design: .monospaced))
+            .foregroundStyle(Theme.text2)
+            .fixedSize()
 
-            HStack(spacing: 12) {
-                HStack(spacing: 4) {
-                    Circle().fill(typeColor(svc)).frame(width: 6, height: 6)
-                    Text(svc.type)
-                        .font(.system(size: 11, weight: .semibold, design: .monospaced))
-                }
-                .foregroundStyle(typeColor(svc))
-                .padding(.horizontal, 8)
-                .padding(.vertical, 3)
-                .background(typeColor(svc).opacity(0.12), in: Capsule())
-                .fixedSize()
-
-                Label("\(svc.ports.count) port\(svc.ports.count == 1 ? "" : "s")", systemImage: "arrow.left.arrow.right")
-                    .font(.system(size: 11, design: .monospaced))
-                    .foregroundStyle(Theme.text2)
-                    .fixedSize()
-
-                Label(svc.age, systemImage: "clock")
-                    .font(.system(size: 11, design: .monospaced))
-                    .foregroundStyle(Theme.text2)
-                    .fixedSize()
-            }
-        }
+        Label(svc.age, systemImage: "clock")
+            .font(.system(size: 11, design: .monospaced))
+            .foregroundStyle(Theme.text2)
+            .fixedSize()
     }
 
     @ViewBuilder

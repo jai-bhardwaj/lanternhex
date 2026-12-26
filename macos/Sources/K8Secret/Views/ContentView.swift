@@ -653,7 +653,7 @@ struct ContentView: View {
                     .buttonStyle(.plain)
                     Spacer()
                 }
-                .padding(.horizontal, 16)
+                .padding(.horizontal, DetailMetrics.edge)
                 .padding(.top, 10)
                 detailColumn
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)

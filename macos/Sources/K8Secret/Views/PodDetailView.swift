@@ -36,12 +36,11 @@ struct PodDetailView: View {
     @ViewBuilder
     private func podDetail(_ pod: K8sPod) -> some View {
         VStack(spacing: 0) {
-            VStack(alignment: .leading, spacing: 8) {
-                DetailBreadcrumb(type: "pods", namespace: pod.namespace)
-                headerSection(pod)
+            DetailHeader(type: "pods", namespace: pod.namespace, name: pod.name) {
+                headerStatus(pod)
+            } actions: {
+                headerActions(pod)
             }
-            .padding(.horizontal, 24)
-            .padding(.top, 16)
 
             UnderlineTabBar(
                 tabs: DetailTab.allCases.map { ($0, $0.rawValue) },
@@ -67,7 +66,8 @@ struct PodDetailView: View {
             case .logs:
                 // Full-height logs — the reason tabs exist.
                 logsSection(pod)
-                    .padding(16)
+                    .padding(.horizontal, DetailMetrics.edge)
+                    .padding(.vertical, 16)
             case .events:
                 ScrollView {
                     VStack(alignment: .leading, spacing: 20) {
@@ -101,48 +101,26 @@ struct PodDetailView: View {
 
     // MARK: - Sections
 
-    private func headerSection(_ pod: K8sPod) -> some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 16) {
-                headerInfo(pod)
-                Spacer(minLength: 12)
-                headerActions(pod)
-            }
-            VStack(alignment: .leading, spacing: 10) {
-                headerInfo(pod)
-                HStack(spacing: 8) { headerActions(pod) }
-            }
+    @ViewBuilder
+    private func headerStatus(_ pod: K8sPod) -> some View {
+        phaseBadge(pod)
+
+        Label(pod.ready + " ready", systemImage: "checkmark.circle")
+            .font(.system(size: 11, design: .monospaced))
+            .foregroundStyle(Theme.text2)
+            .fixedSize()
+
+        if pod.restarts > 0 {
+            Label("\(pod.restarts) restarts", systemImage: "arrow.clockwise")
+                .font(.system(size: 11, design: .monospaced))
+                .foregroundStyle(pod.restarts > 5 ? Theme.bad : Theme.warn)
+                .fixedSize()
         }
-    }
 
-    private func headerInfo(_ pod: K8sPod) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(pod.name)
-                .font(.system(size: 14.5, weight: .bold, design: .monospaced))
-                .kerning(-0.2)
-                .fullName()
-
-            HStack(spacing: 12) {
-                phaseBadge(pod)
-
-                Label(pod.ready + " ready", systemImage: "checkmark.circle")
-                    .font(.system(size: 11, design: .monospaced))
-                    .foregroundStyle(Theme.text2)
-                    .fixedSize()
-
-                if pod.restarts > 0 {
-                    Label("\(pod.restarts) restarts", systemImage: "arrow.clockwise")
-                        .font(.system(size: 11, design: .monospaced))
-                        .foregroundStyle(pod.restarts > 5 ? Theme.bad : Theme.warn)
-                        .fixedSize()
-                }
-
-                Label(pod.age, systemImage: "clock")
-                    .font(.system(size: 11, design: .monospaced))
-                    .foregroundStyle(Theme.text2)
-                    .fixedSize()
-            }
-        }
+        Label(pod.age, systemImage: "clock")
+            .font(.system(size: 11, design: .monospaced))
+            .foregroundStyle(Theme.text2)
+            .fixedSize()
     }
 
     @ViewBuilder
@@ -181,9 +159,17 @@ struct PodDetailView: View {
                         Button(name) { openShell(pod, container: name) }
                     }
                 } label: {
-                    Label("Shell", systemImage: "terminal")
+                    HStack(spacing: 6) {
+                        Label("Shell", systemImage: "terminal")
+                        Image(systemName: "chevron.down").font(.system(size: 8, weight: .semibold))
+                    }
+                    .softPill(enabled: running)
                 }
-                .menuStyle(.borderlessButton)
+                // A button style of our own is not used for a menu, so the
+                // label brings the pill itself.
+                .menuStyle(.button)
+                .buttonStyle(.plain)
+                .menuIndicator(.hidden)
                 .fixedSize()
             } else {
                 Button {
@@ -191,9 +177,9 @@ struct PodDetailView: View {
                 } label: {
                     Label("Shell", systemImage: "terminal")
                 }
+                .buttonStyle(Theme.SoftPill())
             }
         }
-        .buttonStyle(Theme.SoftPill())
         .disabled(!running)
         .tip(running ? "Open a shell in this pod, in Terminal" : "Only a running pod has a shell to open")
         .accessibilityLabel("Open a shell in \(pod.name)")
@@ -239,7 +225,7 @@ struct PodDetailView: View {
 
     /// The prototype's stat-card row: the numbers that matter, big, first.
     private func statTiles(_ pod: K8sPod) -> some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 130), spacing: 10)], spacing: 10) {
+        StatGrid {
             StatCard(label: "Ready", value: pod.ready, mono: true)
             StatCard(label: "Restarts", value: "\(pod.restarts)",
                      valueColor: pod.restarts > 5 ? Theme.bad : (pod.restarts > 0 ? Theme.warn : nil))

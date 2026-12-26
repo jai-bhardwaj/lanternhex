@@ -77,9 +77,11 @@ struct CronJobDetailView: View {
     var body: some View {
         if let cj = state.selectedCronJob {
             VStack(spacing: 0) {
-                header(cj)
-                    .padding(.horizontal, 20)
-                    .padding(.top, 16)
+                DetailHeader(type: "cronjobs", namespace: cj.namespace, name: cj.name) {
+                    if cj.suspended { StatusPill(text: "Suspended", color: Theme.warn) }
+                } actions: {
+                    headerActions(cj)
+                }
                 UnderlineTabBar(tabs: DetailTab.allCases.map { ($0, $0.rawValue) }, selection: $tab)
                     .padding(.top, 6)
                 switch tab {
@@ -92,7 +94,7 @@ struct CronJobDetailView: View {
                     scheduleNote(cj)
                     recentRuns(cj)
                 }
-                .padding(20)
+                .padding(DetailMetrics.edge)
                 .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
@@ -103,34 +105,6 @@ struct CronJobDetailView: View {
                 Label("No CronJob Selected", systemImage: "clock")
             } description: {
                 Text("Choose a cronjob to see its schedule and trigger runs.")
-            }
-        }
-    }
-
-    private func header(_ cj: K8sCronJob) -> some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 16) {
-                headerInfo(cj)
-                Spacer(minLength: 12)
-                headerActions(cj)
-            }
-            VStack(alignment: .leading, spacing: 10) {
-                headerInfo(cj)
-                HStack(spacing: 8) { headerActions(cj) }
-            }
-        }
-    }
-
-    private func headerInfo(_ cj: K8sCronJob) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            DetailBreadcrumb(type: "cronjobs", namespace: cj.namespace)
-                .padding(.bottom, 2)
-            HStack(spacing: 10) {
-                Text(verbatim: cj.name)
-                    .font(.system(size: 17, weight: .bold, design: .monospaced))
-                .kerning(-0.25)
-                    .fullName()
-                if cj.suspended { StatusPill(text: "Suspended", color: Theme.warn) }
             }
         }
     }
@@ -150,8 +124,9 @@ struct CronJobDetailView: View {
     }
 
     private func statGrid(_ cj: K8sCronJob) -> some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: 10)], spacing: 10) {
+        StatGrid {
             StatCard(label: "Schedule", value: cj.schedule, mono: true)
+                .tip(cj.schedule)
             StatCard(label: "Last run", value: cj.lastRun,
                      valueColor: cj.lastRunSucceeded ? nil : Theme.bad)
             // The zone is said when it is our assumption, not the cluster's word.

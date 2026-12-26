@@ -66,7 +66,7 @@ struct ResourceYAMLView: View {
                 .buttonStyle(Theme.SoftPill())
                 .disabled(yaml.isEmpty)
             }
-            .padding(.horizontal, 20)
+            .padding(.horizontal, DetailMetrics.edge)
             .padding(.top, 12)
             .padding(.bottom, 8)
 
@@ -78,7 +78,7 @@ struct ResourceYAMLView: View {
                 Text(failure)
                     .font(.system(size: 12))
                     .foregroundStyle(Theme.bad)
-                    .padding(.horizontal, 20)
+                    .padding(.horizontal, DetailMetrics.edge)
             } else {
                 // A two-axis scroll view centres content smaller than itself,
                 // so a short manifest floated in the middle of the pane. The
@@ -95,7 +95,7 @@ struct ResourceYAMLView: View {
                         .background(Theme.inset, in: RoundedRectangle(cornerRadius: 9))
                         .overlay(RoundedRectangle(cornerRadius: 9)
                             .strokeBorder(Theme.line, lineWidth: 1))
-                        .padding(.horizontal, 20)
+                        .padding(.horizontal, DetailMetrics.edge)
                         .padding(.bottom, 24)
                         .frame(minWidth: viewport.size.width, minHeight: viewport.size.height,
                                alignment: .topLeading)

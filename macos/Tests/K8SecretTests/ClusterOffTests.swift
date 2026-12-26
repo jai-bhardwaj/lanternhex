@@ -317,7 +317,11 @@ final class ClusterOffTests: FakeClusterTestCase {
         var said: [String] = []
         let probe = WindowLife.Probe()
         (probe.shown, probe.closed) = ({ said.append("shown") }, { said.append("closed") })
-        let window = NSWindow(contentRect: .init(x: 0, y: 0, width: 40, height: 40), styleMask: [.titled, .closable],
+        /// Shown for a moment, but never on a display.
+        final class Hidden: NSWindow {
+            override func constrainFrameRect(_ frame: NSRect, to screen: NSScreen?) -> NSRect { frame }
+        }
+        let window = Hidden(contentRect: .init(x: -20_000, y: 0, width: 40, height: 40), styleMask: [.titled, .closable],
                               backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
         window.contentView?.addSubview(probe)

@@ -37,12 +37,11 @@ struct DeploymentDetailView: View {
     @ViewBuilder
     private func deploymentDetail(_ dep: K8sDeployment) -> some View {
         VStack(spacing: 0) {
-            VStack(alignment: .leading, spacing: 8) {
-                DetailBreadcrumb(type: "deployments", namespace: dep.namespace)
-                headerSection(dep)
+            DetailHeader(type: "deployments", namespace: dep.namespace, name: dep.name) {
+                statusBadge(dep)
+            } actions: {
+                headerActions(dep)
             }
-            .padding(.horizontal, 24)
-            .padding(.top, 16)
 
             // The rollout banner stays above the tabs: an in-flight write is
             // never allowed to hide behind a tab the user isn't on. A rollout
@@ -133,32 +132,6 @@ struct DeploymentDetailView: View {
 
     // MARK: - Sections
 
-    private func headerSection(_ dep: K8sDeployment) -> some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 16) {
-                headerInfo(dep)
-                Spacer(minLength: 12)
-                headerActions(dep)
-            }
-            VStack(alignment: .leading, spacing: 10) {
-                headerInfo(dep)
-                HStack(spacing: 8) { headerActions(dep) }
-            }
-        }
-    }
-
-    private func headerInfo(_ dep: K8sDeployment) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(dep.name)
-                .font(.system(size: 17, weight: .bold, design: .monospaced))
-                .kerning(-0.25)
-                .fullName()
-            HStack(spacing: 12) {
-                statusBadge(dep)
-            }
-        }
-    }
-
     @ViewBuilder
     private func headerActions(_ dep: K8sDeployment) -> some View {
         Button {
@@ -227,7 +200,7 @@ struct DeploymentDetailView: View {
     }
 
     private func statTiles(_ dep: K8sDeployment) -> some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 130), spacing: 10)], spacing: 10) {
+        StatGrid {
             StatCard(label: "Ready", value: "\(dep.readyReplicas)", suffix: " / \(dep.replicas)",
                      valueColor: dep.readyReplicas < dep.replicas ? Theme.warn : nil)
             let agg = state.aggregateMetrics(of: dep)
@@ -422,10 +395,10 @@ struct DeploymentDetailView: View {
             if !dep.conditions.isEmpty {
                 HStack(alignment: .firstTextBaseline, spacing: 12) {
                     Text("Conditions")
-                        .font(.system(size: 12))
-                        .foregroundStyle(Theme.text2)
-                        .frame(width: 130, alignment: .leading)
-                    HStack(spacing: 6) {
+                        .font(.system(size: 12.5))
+                        .foregroundStyle(Theme.text3)
+                        .frame(width: KVDetailRow.labelWidth, alignment: .leading)
+                    FlowLine(spacing: 6, lineSpacing: 6) {
                         ForEach(dep.conditions, id: \.self) { cond in
                             StatusPill(text: cond.type,
                                        color: cond.status == "True" ? Theme.ok : Theme.bad)
@@ -438,7 +411,7 @@ struct DeploymentDetailView: View {
                     Text("\(cond.type): \(cond.message)")
                         .font(.system(size: 11.5, design: .monospaced))
                         .foregroundStyle(Theme.bad)
-                        .padding(.leading, 142)
+                        .padding(.leading, KVDetailRow.labelWidth + 12)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }

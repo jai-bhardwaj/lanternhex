@@ -167,6 +167,9 @@ struct ConfigMapDetailView: View {
                 } else {
                     List(state.configMapData) { kv in
                         row(cm, kv)
+                            // The List keeps 8 of the left and 9 of the right edge itself.
+                            .listRowInsets(EdgeInsets(top: 0, leading: DetailMetrics.edge - 8,
+                                                      bottom: 0, trailing: DetailMetrics.edge - 9))
                             .listRowBackground(Color.clear)
                             .listRowSeparatorTint(Theme.line)
                     }
@@ -208,18 +211,12 @@ struct ConfigMapDetailView: View {
     }
 
     private func header(_ cm: K8sConfigMap) -> some View {
-        HStack(spacing: 10) {
-            VStack(alignment: .leading, spacing: 2) {
-                DetailBreadcrumb(type: "configmaps", namespace: cm.namespace)
-                    .padding(.bottom, 2)
-                Text(verbatim: cm.name)
-                    .font(.system(size: 15, weight: .bold, design: .monospaced))
-                    .fullName()
-                Text("\(keyCount) · ConfigMap · created \(cm.age) ago")
-                    .font(.system(size: 11))
-                    .foregroundStyle(Theme.text3)
-            }
-            Spacer()
+        DetailHeader(type: "configmaps", namespace: cm.namespace, name: cm.name) {
+            Text("\(keyCount) · ConfigMap · created \(cm.age) ago")
+                .font(.system(size: 11.5))
+                .foregroundStyle(Theme.text3)
+                .lineLimit(1)
+        } actions: {
             // Same labels, icons and shortcut as the secret pane's actions.
             Button { addingKey = true } label: { Label("Add Key", systemImage: "plus") }
                 .buttonStyle(Theme.SoftPill())
@@ -231,8 +228,7 @@ struct ConfigMapDetailView: View {
                 .tip("Export every key as a .env file")
                 .disabled(state.configMapData.isEmpty)
         }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 14)
+        .padding(.bottom, 6)
     }
 
     private var keyExists: Bool {

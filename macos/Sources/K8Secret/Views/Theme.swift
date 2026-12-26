@@ -321,20 +321,11 @@ enum Theme {
 
     /// Secondary actions: translucent wash pill.
     struct SoftPill: ButtonStyle {
-        @Environment(\.colorScheme) private var scheme
         @Environment(\.isEnabled) private var isEnabled
         func makeBody(configuration: Configuration) -> some View {
             configuration.label
-                .font(.system(size: 12.5, weight: .semibold))
-                .lineLimit(1)
-                .fixedSize()
-                .foregroundStyle(Theme.text)
-                .padding(.horizontal, 14).padding(.vertical, 6)
-                .background(Capsule().fill(Theme.raised))
+                .softPill(enabled: isEnabled)
                 .scaleEffect(configuration.isPressed ? 0.97 : 1)
-                // A disabled pill must look it: these styles never read
-                // isEnabled, so Apply/Run/Export looked live while dead.
-                .opacity(isEnabled ? 1 : 0.45)
                 .animation(Theme.spring, value: configuration.isPressed)
         }
     }
@@ -483,6 +474,21 @@ enum Theme {
 }
 
 extension View {
+    /// The look of a secondary action, for buttons and for the menus among them.
+    func softPill(enabled: Bool = true) -> some View {
+        self
+            .font(.system(size: 12.5, weight: .semibold))
+            .lineLimit(1)
+            .fixedSize()
+            .foregroundStyle(Theme.text)
+            .padding(.horizontal, 14).padding(.vertical, 6)
+            .background(Capsule().fill(Theme.raised))
+            .contentShape(Capsule())
+            // A disabled pill must look it: Apply, Run and Export used to look
+            // live while dead.
+            .opacity(enabled ? 1 : 0.45)
+    }
+
     /// Luminous popover glass — dialogs, palette, menus, toasts.
     func popGlass(radius: CGFloat = 22) -> some View {
         modifier(Theme.PopGlass(radius: radius))

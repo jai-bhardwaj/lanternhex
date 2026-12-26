@@ -100,23 +100,16 @@ struct SecretDetailView: View {
         @Bindable var state = state
 
         return VStack(spacing: 0) {
-            VStack(alignment: .leading, spacing: 4) {
-                DetailBreadcrumb(type: "secrets", namespace: state.selectedSecret?.namespace)
-                Text(state.selectedSecret?.name ?? "")
-                    .font(.system(size: 17, weight: .bold, design: .monospaced))
-                .kerning(-0.25)
-                    .foregroundStyle(Theme.text)
-                    .fullName()
+            DetailHeader(type: "secrets", namespace: state.selectedSecret?.namespace,
+                         name: state.selectedSecret?.name ?? "") {
                 // The prototype's meta line: keys · type · age · rv.
                 Text(metaLine)
                     .font(.system(size: 11.5))
                     .foregroundStyle(Theme.text3)
                     .lineLimit(1)
                     .truncationMode(.middle)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 16)
-            .padding(.top, 12)
+                    .tip(metaLine)
+            } actions: {}
             .padding(.bottom, 6)
 
             UnderlineTabBar(tabs: DetailTab.allCases.map { ($0, $0.rawValue) }, selection: $tab)
@@ -143,7 +136,7 @@ struct SecretDetailView: View {
                     HStack(spacing: 8) { kvActions }
                 }
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, DetailMetrics.edge)
             .padding(.vertical, 8)
             .background(Theme.inset)
             .overlay(alignment: .bottom) { Divider().overlay(Theme.line) }
@@ -155,7 +148,7 @@ struct SecretDetailView: View {
                         KVRow(kv: kv)
                     }
                 }
-                .padding(.horizontal, 16)
+                .padding(.horizontal, DetailMetrics.edge)
                 .padding(.vertical, 12)
             }
             .overlay {
@@ -277,7 +270,7 @@ struct SecretDetailView: View {
                 }
             }
         }
-        .padding(.horizontal, 20)
+        .padding(.horizontal, DetailMetrics.edge)
         .padding(.vertical, 10)
         .background(Theme.warn.opacity(0.06))
         .overlay(alignment: .bottom) {
