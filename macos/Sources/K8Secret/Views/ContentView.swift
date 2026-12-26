@@ -5,6 +5,7 @@ struct ContentView: View {
     /// The launch sequence owns the window until it has actually played —
     /// connecting to a local cluster takes ~200ms, which is not a launch
     /// experience, it's a flicker.
+    @State private var windowHeight: CGFloat = .infinity
     @State private var bootDone = false
     /// The app is not in the view tree until the launch hands over — connect()
     /// finishes long before the sequence does, and without this the whole
@@ -121,6 +122,14 @@ struct ContentView: View {
             .ignoresSafeArea()
         }
         .toolbarBackground(.hidden, for: .windowToolbar)
+        // Small windows hang below the toolbar, so what counts is the height
+        // from there down: one that is 40 less stays inside this window.
+        .background {
+            GeometryReader { geo in
+                Color.clear.onChange(of: geo.size.height, initial: true) { _, height in windowHeight = height }
+            }
+        }
+        .environment(\.windowHeight, windowHeight)
         // Every accent in this window follows its cluster's canvas.
         .environment(\.clusterAccent, state.clusterTint.accent(scheme))
         .sheet(isPresented: Binding(

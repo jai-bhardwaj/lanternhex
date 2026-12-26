@@ -575,34 +575,34 @@ struct EditSheet: View {
             HStack {
                 Image(systemName: "pencil.circle.fill")
                     .foregroundStyle(Theme.warn)
-                Text("Edit Value")
-                    .font(.system(size: 15, weight: .semibold, design: .monospaced))
+                Text("Edit Value").sheetTitle("Edit Value")
                 Spacer()
             }
 
             VStack(alignment: .leading, spacing: 4) {
                 Text("KEY")
-                    .font(.system(size: 11, weight: .bold, design: .monospaced))
+                    .font(.system(size: 11, weight: .bold))
                     .foregroundStyle(Theme.text2)
-                Text(key)
+                Text(verbatim: key)
                     .font(.system(size: 12.5, design: .monospaced))
                     .foregroundStyle(Theme.text)
                     .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
             }
 
             VStack(alignment: .leading, spacing: 4) {
                 HStack {
                     Text("VALUE")
-                        .font(.system(size: 11, weight: .bold, design: .monospaced))
+                        .font(.system(size: 11, weight: .bold))
                         .foregroundStyle(Theme.text2)
                     Spacer()
                     Text(verbatim: "\(value.count) chars")
-                        .font(.system(size: 10.5, design: .monospaced))
+                        .font(.system(size: 10.5))
                         .foregroundStyle(Theme.text3)
                 }
                 TextEditor(text: $value)
                     .font(.system(size: 12.5, design: .monospaced))
-                    .frame(minHeight: 160)
+                    .frame(minHeight: 60, idealHeight: 160)
                     .padding(4)
                     .background(.quaternary, in: RoundedRectangle(cornerRadius: 6))
                     .scrollContentBackground(.hidden)
@@ -612,7 +612,7 @@ struct EditSheet: View {
             HStack {
                 if value != initialValue {
                     Text("Modified")
-                        .font(.system(size: 11, design: .monospaced))
+                        .font(.system(size: 11))
                         .foregroundStyle(Theme.warn)
                 }
                 Spacer()
@@ -631,11 +631,7 @@ struct EditSheet: View {
                 .disabled(value == initialValue)
             }
         }
-        .padding(24)
-        .frame(width: 580)
-        // Sheets wear the window's canvas like every other panel, not the
-        // system's grey.
-        .background(Theme.CanvasBackground(tint: state.clusterTint, hero: false))
+        .sheetFrame(width: 580)
         .onAppear {
             value = initialValue
             isFocused = true
@@ -671,20 +667,19 @@ struct AddKeySheet: View {
             HStack {
                 Image(systemName: "plus.circle.fill")
                     .foregroundStyle(Theme.ok)
-                Text("Add Key")
-                    .font(.system(size: 15, weight: .semibold, design: .monospaced))
+                Text("Add Key").sheetTitle("Add Key")
                 Spacer()
             }
 
             VStack(alignment: .leading, spacing: 4) {
                 HStack {
                     Text("KEY")
-                        .font(.system(size: 11, weight: .bold, design: .monospaced))
+                        .font(.system(size: 11, weight: .bold))
                         .foregroundStyle(Theme.text2)
                     Spacer()
                     if isDuplicate {
                         Label("Key already exists", systemImage: "exclamationmark.triangle.fill")
-                            .font(.system(size: 11, design: .monospaced))
+                            .font(.system(size: 11))
                             .foregroundStyle(Theme.bad)
                     }
                 }
@@ -702,18 +697,18 @@ struct AddKeySheet: View {
             VStack(alignment: .leading, spacing: 4) {
                 HStack {
                     Text("VALUE")
-                        .font(.system(size: 11, weight: .bold, design: .monospaced))
+                        .font(.system(size: 11, weight: .bold))
                         .foregroundStyle(Theme.text2)
                     Spacer()
                     if !value.isEmpty {
                         Text(verbatim: "\(value.count) chars")
-                            .font(.system(size: 10.5, design: .monospaced))
+                            .font(.system(size: 10.5))
                             .foregroundStyle(Theme.text3)
                     }
                 }
                 TextEditor(text: $value)
                     .font(.system(size: 12.5, design: .monospaced))
-                    .frame(minHeight: 140)
+                    .frame(minHeight: 60, idealHeight: 140)
                     .padding(4)
                     .background(.quaternary, in: RoundedRectangle(cornerRadius: 6))
                     .scrollContentBackground(.hidden)
@@ -736,11 +731,7 @@ struct AddKeySheet: View {
                 .disabled(!canAdd)
             }
         }
-        .padding(24)
-        .frame(width: 580)
-        // Sheets wear the window's canvas like every other panel, not the
-        // system's grey.
-        .background(Theme.CanvasBackground(tint: state.clusterTint, hero: false))
+        .sheetFrame(width: 580)
         .onAppear { keyFieldFocused = true }
         .alert("Discard this new key?", isPresented: $confirmingDiscard) {
             Button("Keep Editing", role: .cancel) {}

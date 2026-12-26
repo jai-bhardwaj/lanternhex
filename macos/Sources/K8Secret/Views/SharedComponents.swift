@@ -825,3 +825,51 @@ struct NothingSelected: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
+
+// MARK: - Small windows
+
+extension EnvironmentValues {
+    /// Height below the toolbar of the window a small window opens over.
+    @Entry var windowHeight: CGFloat = .infinity
+}
+
+extension View {
+    /// The title of a small window: the system's font, never fixed-width, one
+    /// line. A long name in it is cut in the middle and whole on hover.
+    func sheetTitle(_ full: String) -> some View {
+        font(.system(size: 15, weight: .semibold))
+            .foregroundStyle(Theme.text)
+            .lineLimit(1)
+            .truncationMode(.middle)
+            .tip(full)
+            .rowPart("sheet title")
+    }
+
+    /// The frame every small window has: its width, never higher than the
+    /// window behind it less 40, on that window's canvas.
+    func sheetFrame(width: CGFloat, padding: CGFloat = 24) -> some View {
+        modifier(SheetFrame(width: width, padding: padding))
+    }
+}
+
+private struct SheetFrame: ViewModifier {
+    let width: CGFloat
+    let padding: CGFloat
+    @Environment(AppState.self) private var state
+    @Environment(\.windowHeight) private var windowHeight
+
+    func body(content: Content) -> some View {
+        content
+            .padding(padding)
+            .frame(width: width)
+            .frame(maxHeight: SheetFrame.greatest(windowHeight))
+            // Sheets wear the window's canvas like every other panel, not the
+            // system's grey.
+            .background(Theme.CanvasBackground(tint: state.clusterTint, hero: false))
+            .background { Color.clear.rowPart("sheet") }
+    }
+
+    static func greatest(_ windowHeight: CGFloat) -> CGFloat {
+        windowHeight.isFinite && windowHeight > 0 ? max(200, windowHeight - 40) : .infinity
+    }
+}

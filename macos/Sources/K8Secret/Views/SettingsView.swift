@@ -187,15 +187,18 @@ struct FeedbackSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Send feedback").font(.system(size: 13, weight: .semibold))
+            Text("Send feedback").sheetTitle("Send feedback")
             Text("What's broken, confusing, or missing? This opens a GitHub issue with your text prefilled.")
                 .font(.system(size: 11))
                 .foregroundStyle(Theme.text2)
+                .fixedSize(horizontal: false, vertical: true)
 
             TextEditor(text: $message)
                 .font(.system(size: 12.5))
                 .frame(minHeight: 110)
-                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(.separator))
+                .padding(4)
+                .background(.quaternary, in: RoundedRectangle(cornerRadius: 6))
+                .scrollContentBackground(.hidden)
 
             Toggle(isOn: $includeDiagnostics) {
                 VStack(alignment: .leading, spacing: 2) {
@@ -203,20 +206,22 @@ struct FeedbackSheet: View {
                     Text("App version, macOS version, context count. Never secret values, kubeconfig contents, or cluster names.")
                         .font(.system(size: 11))
                         .foregroundStyle(Theme.text2)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
 
             HStack {
                 Spacer()
                 Button("Cancel") { dismiss() }
+                    .buttonStyle(Theme.SoftPill())
+                    .keyboardShortcut(.cancelAction)
                 Button("Open GitHub issue") { send() }
                     .buttonStyle(Theme.PrimaryPill())
                     .disabled(message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
+            .rowPart("sheet buttons")
         }
-        .padding(20)
-        .frame(minWidth: 460)
-        .background(Theme.CanvasBackground(tint: state.clusterTint, hero: false))
+        .sheetFrame(width: 460, padding: 20)
     }
 
     /// A title for the issue, taken from what the user actually wrote.

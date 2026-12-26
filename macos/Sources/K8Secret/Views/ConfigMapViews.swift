@@ -79,9 +79,8 @@ struct ConfigMapsListView: View {
 
     private var newConfigMapSheet: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("New configmap in \(state.selectedNamespace?.name ?? "—")")
-                .font(.system(size: 15, weight: .bold))
-                .foregroundStyle(Theme.text)
+            Text("New ConfigMap in \(state.selectedNamespace?.name ?? "—")")
+                .sheetTitle("New ConfigMap in \(state.selectedNamespace?.name ?? "—")")
             TextField("name", text: $newName)
                 .textFieldStyle(.roundedBorder)
                 .font(.system(size: 12.5, design: .monospaced))
@@ -105,9 +104,7 @@ struct ConfigMapsListView: View {
                     .disabled(!canCreate)
             }
         }
-        .padding(20)
-        .frame(minWidth: 420)
-        .background(Theme.CanvasBackground(tint: state.clusterTint, hero: false))
+        .sheetFrame(width: 460, padding: 20)
     }
 
     private func create() {
@@ -235,9 +232,7 @@ struct ConfigMapDetailView: View {
 
     private func addKeySheet(_ cm: K8sConfigMap) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Add key to \(cm.name)")
-                .font(.system(size: 15, weight: .bold))
-                .foregroundStyle(Theme.text)
+            Text("Add key to \(cm.name)").sheetTitle("Add key to \(cm.name)")
             TextField("KEY_NAME", text: $newKey)
                 .textFieldStyle(.roundedBorder)
                 .font(.system(size: 12.5, design: .monospaced))
@@ -251,6 +246,7 @@ struct ConfigMapDetailView: View {
                 Text("\(newKey.trimmingCharacters(in: .whitespaces)) already exists. Edit it from its row instead.")
                     .font(.system(size: 11))
                     .foregroundStyle(Theme.bad)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             HStack {
                 Spacer()
@@ -275,9 +271,7 @@ struct ConfigMapDetailView: View {
                 .disabled(newKey.trimmingCharacters(in: .whitespaces).isEmpty || keyExists)
             }
         }
-        .padding(20)
-        .frame(minWidth: 420)
-        .background(Theme.CanvasBackground(tint: state.clusterTint, hero: false))
+        .sheetFrame(width: 460, padding: 20)
     }
 
     private func row(_ cm: K8sConfigMap, _ kv: K8sKeyValue) -> some View {
@@ -315,11 +309,13 @@ struct ConfigMapDetailView: View {
 
     private func editSheet(_ cm: K8sConfigMap, _ kv: K8sKeyValue) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Edit \(kv.key)").font(.system(size: 13, weight: .semibold))
+            Text("Edit \(kv.key)").sheetTitle("Edit \(kv.key)")
             TextEditor(text: $editValue)
                 .font(.system(size: 12.5, design: .monospaced))
-                .frame(minHeight: 100)
-                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(.separator))
+                .frame(minHeight: 60, idealHeight: 160)
+                .padding(4)
+                .background(.quaternary, in: RoundedRectangle(cornerRadius: 6))
+                .scrollContentBackground(.hidden)
             HStack {
                 Spacer()
                 Button("Cancel") { editingKey = nil }
@@ -349,9 +345,7 @@ struct ConfigMapDetailView: View {
                 .disabled(editValue == kv.value)
             }
         }
-        .padding(20)
-        .frame(minWidth: 420)
-        .background(Theme.CanvasBackground(tint: state.clusterTint, hero: false))
+        .sheetFrame(width: 460, padding: 20)
     }
 
     private func deleteKey(_ cm: K8sConfigMap, _ kv: K8sKeyValue) {

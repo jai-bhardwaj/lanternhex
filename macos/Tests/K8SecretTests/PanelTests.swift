@@ -430,4 +430,45 @@ final class PanelTests: XCTestCase {
             XCTAssertTrue(PathColumns.widths(width).allSatisfy { $0.isFinite && $0 >= 0 }, "\(width)")
         }
     }
+
+    // MARK: - Small windows
+
+    func testEverySmallWindowFitsAndKeepsItsButtons() async throws {
+        let long = "checkout-payment-reconciliation-worker-europe-north-canary-blue"
+        let pairs = (0..<40).map { ("KEY_NUMBER_\($0)", "value") }
+        for height in [520, 668, 848] as [CGFloat] {
+            let sheets: [(String, AnyView)] = [
+                ("import", AnyView(BulkImportSheet())),
+                ("export", AnyView(EnvExportSheet(title: long, pairs: pairs, covered: true, stagedNote: "includes 2 staged changes not yet saved",
+                                                  leftOut: ["keystore.p12", "truststore.jks"]))),
+                ("feedback", AnyView(FeedbackSheet())),
+                ("add key", AnyView(AddKeySheet { _, _ in })),
+                ("edit value", AnyView(EditSheet(key: long.uppercased(), initialValue: "x", isNew: false) { _ in })),
+            ]
+            for (name, sheet) in sheets {
+                // As a sheet does it: the window takes the size its content asks for.
+                let meter = RowPartMeter()
+                let host = NSHostingView(rootView: sheet.environment(AppState()).environment(\.rowPartMeter, meter).environment(\.windowHeight, height))
+                let window = NSWindow(contentRect: NSRect(origin: .zero, size: host.fittingSize), styleMask: .borderless, backing: .buffered, defer: false)
+                window.isReleasedWhenClosed = false
+                window.contentView = host
+                defer { window.contentView = nil; window.close() }
+                host.layoutSubtreeIfNeeded()
+                try await Task.sleep(for: .milliseconds(150))
+                let place = "\(name), window \(height)"
+                XCTAssertLessThanOrEqual(host.fittingSize.height, height - 40 + 0.5, place)
+                XCTAssertLessThanOrEqual(host.fittingSize.width, 612, place)
+                let title = try XCTUnwrap(meter.parts["sheet title"], place).frame
+                XCTAssertGreaterThanOrEqual(title.minY, 19.5, place)
+                XCTAssertLessThan(title.height, 22, "\(place): one line")
+                if let buttons = meter.parts["sheet buttons"]?.frame {
+                    XCTAssertLessThanOrEqual(buttons.maxY, host.fittingSize.height - 19.5, "\(place): buttons inside")
+                }
+                if name == "import" {
+                    let hint = try XCTUnwrap(meter.parts["mode hint"]).frame
+                    XCTAssertLessThan(hint.height, 18, "\(place): the hint has one line")
+                }
+            }
+        }
+    }
 }
