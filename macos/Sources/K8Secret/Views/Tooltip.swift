@@ -102,6 +102,8 @@ private struct TooltipHost: ViewModifier {
 private struct TipModifier: ViewModifier {
     let text: String
     @Environment(TooltipCenter.self) private var center: TooltipCenter?
+    /// Only the tests set it.
+    @Environment(\.rowPartMeter) private var meter
     @State private var id = UUID()
     @State private var frame: CGRect = .zero
     @State private var pending: Task<Void, Never>?
@@ -112,6 +114,7 @@ private struct TipModifier: ViewModifier {
 
     @ViewBuilder
     func body(content: Content) -> some View {
+        let _ = meter?.tips.insert(text)
         if text.isEmpty {
             content
         } else if let center {

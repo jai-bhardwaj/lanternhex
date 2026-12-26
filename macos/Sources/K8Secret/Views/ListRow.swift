@@ -278,6 +278,8 @@ private struct RowPart: ViewModifier {
 final class RowPartMeter {
     struct Reading { var frame: CGRect = .zero; var whole: CGSize = .zero }
     private(set) var parts: [String: Reading] = [:]
+    /// The hover texts of everything on the screen.
+    var tips: Set<String> = []
 
     func report(_ part: String, _ frame: CGRect?, _ whole: CGSize?) {
         if let frame { parts[part, default: Reading()].frame = frame }

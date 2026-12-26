@@ -213,6 +213,35 @@ final class PanelTests: XCTestCase {
         }
     }
 
+    /// A name that is cut somewhere is whole on hover, in every list, every
+    /// detail header and the list of clusters.
+    func testTheHoverTextsHoldTheWholeName() async throws {
+        let name = "customer-notifications-and-order-reconciliation-worker-production-7c9d8b6f54-xk2vq"
+        let space = "a-namespace-with-a-long-name-for-a-whole-team"
+        let state = AppState()
+        state.context = name
+        state.availableContexts = [name]
+        let views: [(String, AnyView)] = [
+            ("list row", AnyView(KeyCountRow(name: name, namespace: space, keys: 1, age: "1d"))),
+            ("detail header", AnyView(Text(verbatim: name).detailName(name))),
+            ("clusters", AnyView(ClusterSwitcherPanel())),
+            ("welcome", AnyView(FirstRunView(contexts: [name], onPick: { _ in }, onSkip: {}))),
+        ]
+        for (place, view) in views {
+            let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 660, height: 500), styleMask: .borderless, backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            let meter = RowPartMeter()
+            window.contentView = NSHostingView(rootView: view.frame(width: 660, height: 500).tooltipHost()
+                .environment(state).environment(\.rowPartMeter, meter))
+            defer { window.contentView = nil; window.close() }
+            for _ in 0..<50 where !meter.tips.contains(name) {
+                window.contentView?.layoutSubtreeIfNeeded()
+                try await Task.sleep(for: .milliseconds(20))
+            }
+            XCTAssertTrue(meter.tips.contains(name), "\(place): \(meter.tips)")
+        }
+    }
+
     /// In the small window Settings scrolls: the part that shows fades while
     /// there is more below, and not at the end.
     func testAPanelThatScrollsFadesOnlyWhileThereIsMore() throws {
