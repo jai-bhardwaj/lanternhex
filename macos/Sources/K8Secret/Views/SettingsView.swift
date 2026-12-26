@@ -12,12 +12,39 @@ struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        @Bindable var state = state
         VStack(alignment: .leading, spacing: 16) {
             Text("Settings")
                 .font(.system(size: 15, weight: .bold))
                 .foregroundStyle(Theme.text)
+                .rowPart("settings title")
 
+            FitOrScroll { sections }
+
+            HStack {
+                Spacer()
+                Button("Done") { state.settingsOpen = false }
+                    .buttonStyle(Theme.PrimaryPill())
+                    .keyboardShortcut(.defaultAction)
+                    // Esc closes Settings too, like every other panel.
+                    .background {
+                        Button("") { state.settingsOpen = false }
+                            .keyboardShortcut(.cancelAction)
+                            .opacity(0)
+                            .frame(width: 0, height: 0)
+                            .accessibilityHidden(true)
+                    }
+                    .rowPart("settings button")
+            }
+        }
+        .padding(26)
+        .frame(maxWidth: 460)
+        .popGlass(radius: 22)
+        .sheet(isPresented: $showFeedback) { FeedbackSheet().tooltipHost() }
+    }
+
+    /// Between the title and "Done", which always stay in sight.
+    private var sections: some View {
+        VStack(alignment: .leading, spacing: 16) {
             // Cluster color — paints the whole canvas.
             VStack(alignment: .leading, spacing: 6) {
                 Text("Cluster color — \(state.context)")
@@ -122,27 +149,7 @@ struct SettingsView: View {
                 }
                 .buttonStyle(Theme.SoftPill())
             }
-
-            HStack {
-                Spacer()
-                Button("Done") { state.settingsOpen = false }
-                    .buttonStyle(Theme.PrimaryPill())
-                    .keyboardShortcut(.defaultAction)
-                    // Esc closes Settings too, like every other panel.
-                    .background {
-                        Button("") { state.settingsOpen = false }
-                            .keyboardShortcut(.cancelAction)
-                            .opacity(0)
-                            .frame(width: 0, height: 0)
-                            .accessibilityHidden(true)
-                    }
-            }
         }
-        .padding(26)
-        .frame(maxWidth: 460)
-        .fixedSize(horizontal: false, vertical: true)
-        .popGlass(radius: 22)
-        .sheet(isPresented: $showFeedback) { FeedbackSheet().tooltipHost() }
     }
 
     /// Applied at launch too, from K8SecretApp.

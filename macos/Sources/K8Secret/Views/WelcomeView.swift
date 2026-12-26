@@ -77,16 +77,39 @@ struct FirstRunView: View {
         VStack(spacing: 22) {
             ClusterMark(size: 76)
 
-            VStack(spacing: 7) {
-                Text("Welcome to \(AppConstants.appName)")
-                    .font(.system(size: 27, weight: .light))
-                    .foregroundStyle(Theme.text)
+            Text("Welcome to \(AppConstants.appName)")
+                .font(.system(size: 27, weight: .light))
+                .foregroundStyle(Theme.text)
+                .fixedSize()
+                .rowPart("welcome title")
+
+            FitOrScroll { middle }
+
+            Text("\(AppConstants.appName) sends secrets only to your own clusters. No account, no telemetry.")
+                .font(.system(size: 11.5))
+                .foregroundStyle(Theme.text3)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .rowPart("welcome promise")
+
+            Button("Start with the current context") { onSkip() }
+                .buttonStyle(Theme.PrimaryPill())
+                .fixedSize()
+                .rowPart("welcome button")
+        }
+        .padding(30)
+        .frame(maxWidth: 460)
+        .popGlass(radius: 22)
+    }
+
+    /// Between the title and the promise with the button, which always stay in sight.
+    private var middle: some View {
+        VStack(spacing: 22) {
                 Text("Pick a kubeconfig context to connect. You can switch any time from the cluster pill in the toolbar, or with ⌃⌘K.")
                     .font(.system(size: 13))
                     .foregroundStyle(Theme.text2)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
-            }
 
             if contexts.isEmpty {
                 Text("No contexts found in your kubeconfig.")
@@ -98,10 +121,10 @@ struct FirstRunView: View {
                         Button { onPick(ctx) } label: {
                             HStack(spacing: 10) {
                                 Circle().fill(Theme.ClusterTint.default.color).frame(width: 9, height: 9)
-                                Text(verbatim: ResourceNameText.wrappable(ctx))
+                                Text(verbatim: ctx)
                                     .font(.system(size: 13.5, weight: .semibold))
                                     .foregroundStyle(Theme.text)
-                                    .resourceName(ctx)
+                                    .resourceName(ctx, lines: 1)
                                 Spacer(minLength: 12)
                                 Image(systemName: "arrow.right")
                                     .font(.system(size: 11, weight: .semibold))
@@ -118,18 +141,8 @@ struct FirstRunView: View {
                     }
                 }
             }
-
-            Text("\(AppConstants.appName) sends secrets only to your own clusters. No account, no telemetry.")
-                .font(.system(size: 11.5))
-                .foregroundStyle(Theme.text3)
-                .multilineTextAlignment(.center)
-
-            Button("Start with the current context") { onSkip() }
-                .buttonStyle(Theme.PrimaryPill())
         }
-        .padding(30)
-        .frame(maxWidth: 460)
-        .popGlass(radius: 22)
+        .frame(maxWidth: .infinity)
     }
 }
 

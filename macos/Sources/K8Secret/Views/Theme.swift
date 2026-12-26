@@ -11,6 +11,10 @@ import SwiftUI
 /// borrow the canvas hue. The cluster tint paints the entire canvas (rose for
 /// prod is unmistakable from across the room). Ocean (blue) is the default.
 enum Theme {
+    /// Between a panel and the toolbar above it, and the window's edges. With 12
+    /// at the top and the bottom, a panel is at most window − 52 − 24 high.
+    static let panelMargin: CGFloat = 12
+
     // MARK: - Canvas gradients (the whole-window world)
 
     /// One radial gradient per (tint × scheme × hero). Stops are verbatim from

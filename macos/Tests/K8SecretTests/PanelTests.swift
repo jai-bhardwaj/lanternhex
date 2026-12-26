@@ -152,4 +152,46 @@ final class PanelTests: XCTestCase {
             XCTAssertGreaterThan(try XCTUnwrap(parts["chip name"]).frame.width, 60, what)
         }
     }
+
+    // MARK: Part 9: Settings, Welcome and the tour
+
+    func testTitleAndButtonsOfAPanelStayInSightInEveryWindow() async throws {
+        let contexts = (0..<6).map { "arn:aws:eks:eu-west-1:000000000000:cluster/checkout-production-eu-west-\($0)" }
+        for height: CGFloat in [520, 600, 720, 900] {
+            // What is left below the toolbar.
+            let space = CGSize(width: 660, height: height - 52)
+            let state = AppState()
+            state.context = contexts[0]
+            let settings = try await measure(SettingsView().padding(Theme.panelMargin).frame(width: space.width, height: space.height),
+                                             state, space, until: "settings button")
+            let welcome = try await measure(FirstRunView(contexts: contexts, onPick: { _ in }, onSkip: {})
+                .padding(Theme.panelMargin).frame(width: space.width, height: space.height), state, space, until: "welcome button")
+            for (parts, title, button) in [(settings, "settings title", "settings button"), (welcome, "welcome title", "welcome button")] {
+                let t = try XCTUnwrap(parts[title]), b = try XCTUnwrap(parts[button])
+                XCTAssertGreaterThanOrEqual(t.frame.minY, Theme.panelMargin + 20, "\(height): \(title)")
+                XCTAssertLessThanOrEqual(b.frame.maxY, space.height - Theme.panelMargin - 20, "\(height): \(button)")
+                XCTAssertGreaterThan(b.frame.minY, t.frame.maxY + 100, "\(height): room between them")
+                for r in [t, b] { XCTAssertGreaterThanOrEqual(r.frame.width, r.whole.width - 0.6, "\(height)") }
+            }
+            let promise = try XCTUnwrap(welcome["welcome promise"])
+            XCTAssertGreaterThan(promise.frame.height, promise.whole.height * 1.5, "\(height): the sentence wraps, it is not cut")
+        }
+    }
+
+    func testEveryTourCardIsBelowTheToolbarAndInsideTheWindow() {
+        let spots: [CGRect?] = [nil, CGRect(x: 0, y: 52, width: 56, height: 436), CGRect(x: 150, y: 10, width: 200, height: 32),
+                                CGRect(x: 550, y: 10, width: 60, height: 32), CGRect(x: 0, y: 330, width: 220, height: 44),
+                                CGRect(x: 10, y: 48, width: 640, height: 460), CGRect(x: 100, y: 48, width: 316, height: 400)]
+        for window in [CGSize(width: 660, height: 520), CGSize(width: 1100, height: 720), CGSize(width: 1500, height: 900)] {
+            for height: CGFloat in [150, 170, 230] {
+                for spot in spots {
+                    let o = GuidedTourView.cardOrigin(beside: spot, window: window, height: height), place = "\(window), \(String(describing: spot))"
+                    XCTAssertGreaterThanOrEqual(o.y, 60, place)
+                    XCTAssertGreaterThanOrEqual(o.x, 12, place)
+                    XCTAssertLessThanOrEqual(o.x + GuidedTourView.cardWidth, window.width - 12, place)
+                    XCTAssertLessThanOrEqual(o.y + height, window.height - 12, place)
+                }
+            }
+        }
+    }
 }

@@ -757,3 +757,17 @@ extension View {
             .tip(name)
     }
 }
+
+/// The middle of a panel: as tall as its content while there is room, and
+/// scrolling when there is not, so the title above it and the buttons below it
+/// always stay in sight.
+struct FitOrScroll<Content: View>: View {
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        ViewThatFits(in: .vertical) {
+            content
+            ScrollView { content }
+        }
+    }
+}
