@@ -12,19 +12,24 @@ final class PicturesTests: FakeClusterTestCase {
     override func setUpWithError() throws {
         guard let path = ProcessInfo.processInfo.environment["LANTERNHEX_PICTURES"] else { throw XCTSkip("no folder for pictures") }
         try super.setUpWithError()
-        folder = URL(fileURLWithPath: path)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        for (key, value) in [(Welcome.firstRunKey, true as Any), (Welcome.seenVersionKey, AppConstants.version), (Welcome.tourVersionKey, AppConstants.version)] {
-            saved[key] = UserDefaults.standard.object(forKey: key)
-            UserDefaults.standard.set(value, forKey: key)
+        // XCTest calls this on the main thread, but its signature doesn't say so.
+        try MainActor.assumeIsolated {
+            folder = URL(fileURLWithPath: path)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            for (key, value) in [(Welcome.firstRunKey, true as Any), (Welcome.seenVersionKey, AppConstants.version), (Welcome.tourVersionKey, AppConstants.version)] {
+                saved[key] = UserDefaults.standard.object(forKey: key)
+                UserDefaults.standard.set(value, forKey: key)
+            }
+            LaunchCeremony.played = true
         }
-        LaunchCeremony.played = true
     }
 
     override func tearDownWithError() throws {
-        guard folder != nil else { return }
-        for (key, value) in saved { UserDefaults.standard.set(value, forKey: key) }
-        try super.tearDownWithError()
+        let drew = MainActor.assumeIsolated {
+            for (key, value) in saved { UserDefaults.standard.set(value, forKey: key) }
+            return folder != nil
+        }
+        if drew { try super.tearDownWithError() }
     }
 
     private final class Stage {
