@@ -3,10 +3,6 @@ import Foundation
 /// Which deployments read a secret or a configmap, and which of them still run
 /// with the values it had before.
 extension AppState {
-    private func thing(_ kind: ResourceType, _ namespace: String, _ name: String) -> String {
-        Chain.Thing.id(kind, namespace, name)
-    }
-
     func loadReaders(in namespace: String) async {
         let attempt = connectAttempt
         do {
@@ -28,13 +24,13 @@ extension AppState {
     /// True for a deployment whose pods read this only when they start, and
     /// have not started since it was changed here.
     func runsOldValues(_ dep: K8sDeployment, of kind: ResourceType, _ name: String) -> Bool {
-        let id = thing(kind, dep.namespace, name)
+        let id = Chain.Thing.id(kind, dep.namespace, name)
         return dep.replicas > 0 && changedHere.contains(id) && dep.readsAtStart.contains(References.id(kind, name))
             && !restartedSince.contains("\(id)|\(dep.id)")
     }
 
     func changed(_ kind: ResourceType, _ namespace: String, _ name: String) {
-        let id = thing(kind, namespace, name)
+        let id = Chain.Thing.id(kind, namespace, name)
         changedHere.insert(id)
         restartedSince = restartedSince.filter { !$0.hasPrefix(id + "|") }
     }
