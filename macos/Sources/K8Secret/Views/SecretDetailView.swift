@@ -129,11 +129,16 @@ struct SecretDetailView: View {
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 8) {
                     kvSearchField
-                    kvActions
+                    kvActions()
                 }
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(spacing: 8) { kvSearchField }
-                    HStack(spacing: 8) { kvActions }
+                    HStack(spacing: 8) { kvActions() }
+                }
+                // The narrowest pane has no room for the longest label.
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 8) { kvSearchField }
+                    HStack(spacing: 8) { kvActions(short: true) }
                 }
             }
             .padding(.horizontal, DetailMetrics.edge)
@@ -213,7 +218,7 @@ struct SecretDetailView: View {
     }
 
     @ViewBuilder
-    private var kvActions: some View {
+    private func kvActions(short: Bool = false) -> some View {
         // Whole-secret actions, in the pane they act on — the titlebar
         // belongs to scope and search alone. Add Key lives here rather than
         // floating over the last row, where it hid that row's actions.
@@ -229,7 +234,7 @@ struct SecretDetailView: View {
         .buttonStyle(Theme.SoftPill())
         .tip("Paste keys from a .env or JSON file to stage them")
         Button { state.secretExportOpen = true } label: {
-            Label("Export .env", systemImage: "square.and.arrow.up")
+            Label(short ? "Export" : "Export .env", systemImage: "square.and.arrow.up")
         }
         .buttonStyle(Theme.SoftPill())
         .disabled(state.secretData.isEmpty && state.additions.isEmpty)

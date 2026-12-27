@@ -135,7 +135,8 @@ final class SmallFaults074Tests: FakeClusterTestCase {
         func press(_ element: NSObject) -> Bool {
             let role = element.value(forKey: "accessibilityRole") as? String
             seen.append("\(role ?? "?"): \(element.value(forKey: "accessibilityLabel") ?? "")")
-            if role == "AXButton" {
+            // The first button copies a command.
+            if role == "AXButton", ["accessibilityLabel", "accessibilityTitle"].contains(where: { element.value(forKey: $0) as? String == "Try again" }) {
                 typealias Press = @convention(c) (NSObject, Selector) -> Bool
                 let selector = NSSelectorFromString("accessibilityPerformPress")
                 return unsafeBitCast(element.method(for: selector), to: Press.self)(element, selector)
