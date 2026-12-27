@@ -131,19 +131,20 @@ final class SmallFaults074Tests: FakeClusterTestCase {
         NSApplication.shared.perform(NSSelectorFromString("accessibilitySetValue:forAttribute:"),
                                      with: true, with: "AXEnhancedUserInterface")
         try await Task.sleep(for: .milliseconds(300))
-        var seen: [String] = []
-        func press(_ element: NSObject) -> Bool {
+        var seen: [String] = [], buttons: [NSObject] = []
+        func collect(_ element: NSObject) {
             let role = element.value(forKey: "accessibilityRole") as? String
             seen.append("\(role ?? "?"): \(element.value(forKey: "accessibilityLabel") ?? "")")
-            // The first button copies a command.
-            if role == "AXButton", ["accessibilityLabel", "accessibilityTitle"].contains(where: { element.value(forKey: $0) as? String == "Try again" }) {
-                typealias Press = @convention(c) (NSObject, Selector) -> Bool
-                let selector = NSSelectorFromString("accessibilityPerformPress")
-                return unsafeBitCast(element.method(for: selector), to: Press.self)(element, selector)
-            }
-            return (element.value(forKey: "accessibilityChildren") as? [NSObject] ?? []).contains(where: press)
+            if role == "AXButton" { buttons.append(element) }
+            (element.value(forKey: "accessibilityChildren") as? [NSObject] ?? []).forEach(collect)
         }
-        XCTAssertTrue(press(host), "no button in \(seen)")
+        collect(host)
+        // The first one copies the command that asks for the rights.
+        XCTAssertEqual(buttons.count, 2, "\(seen)")
+        let tryAgain = try XCTUnwrap(buttons.last)
+        typealias Press = @convention(c) (NSObject, Selector) -> Bool
+        let selector = NSSelectorFromString("accessibilityPerformPress")
+        XCTAssertTrue(unsafeBitCast(tryAgain.method(for: selector), to: Press.self)(tryAgain, selector))
         try await eventually("the list is read") { state.listFailure(for: .pods) == nil }
         state.stopMetricsPolling()
         state.stopDestinationPolling()
