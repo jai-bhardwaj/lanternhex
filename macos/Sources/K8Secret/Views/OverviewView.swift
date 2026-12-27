@@ -151,7 +151,7 @@ struct OverviewView: View {
     }
 
     var body: some View {
-        ScrollView {
+        SteadyScroll {
             VStack(alignment: .leading, spacing: 24) {
                 header
 
@@ -240,7 +240,7 @@ struct OverviewView: View {
                     }
                 }
             }
-            .padding(.horizontal, ListMetrics.edge)
+            .listEdges()
             .padding(.vertical, 20)
             .frame(maxWidth: .infinity, alignment: .leading)
         }

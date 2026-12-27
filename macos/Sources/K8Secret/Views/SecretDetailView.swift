@@ -138,7 +138,7 @@ struct SecretDetailView: View {
             .overlay(alignment: .bottom) { Divider().overlay(Theme.line) }
 
             // KV list
-            ScrollView {
+            SteadyScroll {
                 LazyVStack(spacing: 1) {
                     ForEach(state.displayedKVs) { kv in
                         KVRow(kv: kv)

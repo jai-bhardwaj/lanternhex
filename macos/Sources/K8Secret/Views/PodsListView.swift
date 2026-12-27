@@ -65,7 +65,7 @@ struct PodsListView: View {
                 Button("Show all") { state.podsUnhealthyOnly = false }
                     .buttonStyle(Theme.SoftPill())
             }
-            .padding(.horizontal, ListMetrics.edge)
+            .listEdges()
             .padding(.bottom, 6)
         }
         List(state.filteredPods) { pod in

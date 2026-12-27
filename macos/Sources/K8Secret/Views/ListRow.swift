@@ -44,20 +44,37 @@ enum ListMetrics {
     }
 
     /// The width of the list beside a detail pane.
-    static func listWidth(window: CGFloat, sidebar: CGFloat) -> CGFloat {
+    @MainActor static func listWidth(window: CGFloat, sidebar: CGFloat) -> CGFloat {
         min(520, max(340, (window - sidebar) * 0.4)).rounded() + scroller
     }
 
-    /// Scroll bars that are always shown take their width from the rows.
-    static var scroller: CGFloat {
-        NSScroller.preferredScrollerStyle == .legacy
-            ? NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy) : 0
-    }
+    /// Scroll bars that are always shown (a mouse, or the setting "Always")
+    /// need this much beside what scrolls; the others need nothing.
+    @MainActor static var scroller: CGFloat { ScrollBarWidth.shared.now }
 
     /// Whether the namespace ends line 2. Asked with the list's width, never
     /// the row's content, so all rows of a list are equally high.
     static func namespaceFitsBeside(columns: CGFloat, rowsWidth: CGFloat) -> Bool {
         rowsWidth - textStart - edge - columns - columnGap >= namespaceBeside
+    }
+}
+
+/// Follows the Mac: the kind of scroll bar changes when a mouse is plugged in.
+@MainActor @Observable
+final class ScrollBarWidth {
+    static let shared = ScrollBarWidth()
+    private(set) var now = ScrollBarWidth.read()
+
+    private static func read() -> CGFloat {
+        NSScroller.preferredScrollerStyle == .legacy
+            ? NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy) : 0
+    }
+
+    private init() {
+        NotificationCenter.default.addObserver(forName: NSScroller.preferredScrollerStyleDidChangeNotification,
+                                               object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { ScrollBarWidth.shared.now = ScrollBarWidth.read() }
+        }
     }
 }
 
@@ -230,7 +247,7 @@ extension View {
     /// What every row needs from the List around it: no background of its own,
     /// and separators that begin and end with the content.
     func resourceListRow() -> some View {
-        self
+        modifier(SteadyRowWidth())
             .listRowBackground(Color.clear)
             .listRowSeparatorTint(Theme.line)
             .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: -1))
@@ -238,10 +255,26 @@ extension View {
             .alignmentGuide(.listRowSeparatorTrailing) { $0.width - ListMetrics.rowPadding }
     }
 
+    /// For what stands over a list: it ends where the rows end.
+    func listEdges() -> some View {
+        padding(.leading, ListMetrics.edge).padding(.trailing, ListMetrics.edge + ListMetrics.scroller)
+    }
+
     /// Names a part of a row, so the tests can measure where it really stands.
     /// Does nothing in the app.
     func rowPart(_ part: String?) -> some View {
         modifier(RowPart(part: part))
+    }
+}
+
+/// An always-shown scroll bar takes its room only while the list is longer than
+/// the window. The rows leave that room free in a short list too, so nothing
+/// moves sideways when the list grows.
+private struct SteadyRowWidth: ViewModifier {
+    @Environment(\.listRowsWidth) private var rowsWidth
+
+    func body(content: Content) -> some View {
+        content.frame(width: max(0, rowsWidth - 2 * (ListMetrics.edge - ListMetrics.rowPadding)), alignment: .leading)
     }
 }
 
@@ -259,7 +292,7 @@ private struct RowPart: ViewModifier {
                 }
             }
             .background {
-                content.fixedSize().hidden().background {
+                content.fixedSize().hidden().environment(\.rowPartMeter, nil).background {
                     GeometryReader { whole in
                         Color.clear.onChange(of: whole.size, initial: true) { _, size in
                             meter.report(part, nil, size)

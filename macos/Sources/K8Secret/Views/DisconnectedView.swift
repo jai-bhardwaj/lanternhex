@@ -17,7 +17,7 @@ struct DisconnectedView: View {
                 retry
             }
             VStack(spacing: 14) {
-                ScrollView { details }
+                SteadyScroll(marginOutside: true) { details }
                     .scrollBounceBehavior(.basedOnSize)
                 retry
             }

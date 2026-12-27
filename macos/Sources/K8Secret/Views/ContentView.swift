@@ -617,6 +617,7 @@ struct ContentView: View {
                     OverviewView()
                 case .events:
                     EventsFeedView()
+                        .environment(\.listRowsWidth, contentWidth - sidebarWidth - ListMetrics.scroller)
                 case .resource:
                     if contentWidth < 780 {
                         compactResource

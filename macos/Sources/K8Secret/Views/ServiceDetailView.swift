@@ -53,7 +53,7 @@ struct ServiceDetailView: View {
             case .yaml:
                 ResourceYAMLView(type: .services, namespace: svc.namespace, name: svc.name)
             case .overview:
-                ScrollView {
+                SteadyScroll {
             VStack(alignment: .leading, spacing: 20) {
 
                 // Network info
@@ -164,7 +164,13 @@ struct ServiceDetailView: View {
                     networkInfoRow("External", "Pending...", copyable: false)
                 }
             }
+            .fixedSize(horizontal: false, vertical: true)
         }
+    }
+
+    /// One or more IP addresses, "10.0.0.1, fd00::1".
+    static func isAddress(_ value: String) -> Bool {
+        value.allSatisfy { $0.isHexDigit || ".:, ".contains($0) }
     }
 
     private func networkInfoRow(_ label: String, _ value: String, copyable: Bool) -> some View {
@@ -175,9 +181,12 @@ struct ServiceDetailView: View {
                     .foregroundStyle(Theme.text2)
                 Text(value)
                     .font(.system(size: 12, design: .monospaced))
-                    .lineLimit(1)
+                    // An address goes on below, a host name is cut in the middle.
+                    .lineLimit(Self.isAddress(value) ? nil : 1)
                     .truncationMode(.middle)
+                    .fixedSize(horizontal: false, vertical: true)
                     .textSelection(.enabled)
+                    .rowPart("value \(label)")
             }
 
             Spacer()
@@ -195,6 +204,7 @@ struct ServiceDetailView: View {
             }
         }
         .padding(8)
+        .frame(maxHeight: .infinity, alignment: .top)
         .background(.quaternary.opacity(0.2), in: RoundedRectangle(cornerRadius: 6))
     }
 

@@ -46,7 +46,7 @@ struct PodDetailView: View {
 
             switch state.podDetailTab {
             case .overview:
-                ScrollView {
+                SteadyScroll {
                     VStack(alignment: .leading, spacing: 20) {
                         if pod.isCrashLooping {
                             crashBanner(pod)
@@ -65,7 +65,7 @@ struct PodDetailView: View {
                     .padding(.horizontal, DetailMetrics.edge)
                     .padding(.vertical, 16)
             case .events:
-                ScrollView {
+                SteadyScroll {
                     VStack(alignment: .leading, spacing: 20) {
                         eventsBlock
                     }
@@ -236,14 +236,14 @@ struct PodDetailView: View {
                 .foregroundStyle(Theme.text3)
                 .padding(.bottom, 4)
             KVDetailRow(label: "Node", value: pod.nodeName.isEmpty ? "—" : pod.nodeName)
-            KVDetailRow(label: "Pod IP", value: pod.podIP.isEmpty ? "—" : pod.podIP)
-            KVDetailRow(label: "Host IP", value: pod.hostIP.isEmpty ? "—" : pod.hostIP)
+            KVDetailRow(label: "Pod IP", value: pod.podIP.isEmpty ? "—" : pod.podIP, whole: true)
+            KVDetailRow(label: "Host IP", value: pod.hostIP.isEmpty ? "—" : pod.hostIP, whole: true)
             KVDetailRow(label: "Controlled by", value: pod.ownerKind.isEmpty ? "—" : "\(pod.ownerKind)/\(pod.ownerName)")
             KVDetailRow(label: "Age", value: pod.age)
             // What the list row says only on hover.
             let m = state.metrics(for: pod)
-            if let share = m?.cpuShare(of: pod) { KVDetailRow(label: "CPU use", value: share) }
-            if let share = m?.memoryShare(of: pod) { KVDetailRow(label: "Memory use", value: share) }
+            if let share = m?.cpuShare(of: pod) { KVDetailRow(label: "CPU use", value: share, whole: true) }
+            if let share = m?.memoryShare(of: pod) { KVDetailRow(label: "Memory use", value: share, whole: true) }
         }
     }
 

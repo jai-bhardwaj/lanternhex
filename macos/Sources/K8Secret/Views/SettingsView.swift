@@ -18,7 +18,7 @@ struct SettingsView: View {
                 .foregroundStyle(Theme.text)
                 .rowPart("settings title")
 
-            FitOrScroll { sections }
+            FitOrScroll { sections.frame(maxWidth: .infinity, alignment: .leading).background { Color.clear.rowPart("settings middle") } }
 
             HStack {
                 Spacer()

@@ -7,6 +7,9 @@ import XCTest
 final class PanelTests: XCTestCase {
     static let longCluster = "arn:aws:eks:eu-west-1:000000000000:cluster/checkout-production-eu-west-1"
 
+    /// What scrolled in the last measured view had this much width beside the bar; nil when nothing scrolled.
+    private var beside: CGFloat?
+
     private func measure(_ view: some View, _ state: AppState, _ size: CGSize, until part: String) async throws -> [String: RowPartMeter.Reading] {
         let meter = RowPartMeter()
         let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: .borderless, backing: .buffered, defer: false)
@@ -19,6 +22,7 @@ final class PanelTests: XCTestCase {
             try await Task.sleep(for: .milliseconds(20))
         }
         try await Task.sleep(for: .milliseconds(120))
+        beside = ScrollBars.free(in: window.contentView)
         return meter.parts
     }
 
@@ -27,26 +31,28 @@ final class PanelTests: XCTestCase {
     // MARK: - Can't reach the cluster
 
     func testTheErrorPageKeepsRetryInSightAndOneWidth() async throws {
-        for size in Self.sizes {
-            for (count, message) in [(1, "HTTP 401: Unauthorized"), (12, String(repeating: "exec: aws failed with a long reason. ", count: 30))] {
-                let state = AppState()
-                state.context = "prod-eu"
-                state.availableContexts = [Self.longCluster] + (1..<count).map { "\(Self.longCluster)-\($0)" }
-                let place = "\(size), \(count) clusters"
-                let parts = try await measure(DisconnectedView(message: message), state, size, until: "retry")
-                let retry = try XCTUnwrap(parts["retry"], place).frame
-                XCTAssertGreaterThanOrEqual(retry.minY, 24, place)
-                XCTAssertLessThanOrEqual(retry.maxY, size.height - 23.4, "\(place): Retry is whole")
-                let boxes = parts.filter { $0.key.hasPrefix("box ") }
-                XCTAssertEqual(boxes.count, 3, place)
-                for (box, r) in boxes {
-                    XCTAssertEqual(r.frame.width, DisconnectedView.width, accuracy: 0.6, "\(place): \(box)")
-                    XCTAssertEqual(r.frame.midX, size.width / 2, accuracy: 0.6, "\(place): \(box)")
-                }
-                let icon = try XCTUnwrap(parts["icon"], place).frame
-                XCTAssertGreaterThanOrEqual(icon.minY, 23.4, "\(place): the icon is whole")
-                if size.height > 800, count == 1 {
-                    XCTAssertEqual((icon.minY + retry.maxY) / 2, size.height / 2, accuracy: 6, "\(place): centred")
+        try await ScrollBars.each { bar in
+            for size in Self.sizes {
+                for (count, message) in [(1, "HTTP 401: Unauthorized"), (12, String(repeating: "exec: aws failed with a long reason. ", count: 30))] {
+                    let state = AppState()
+                    state.context = "prod-eu"
+                    state.availableContexts = [Self.longCluster] + (1..<count).map { "\(Self.longCluster)-\($0)" }
+                    let place = "\(size), \(count) clusters, \(bar)"
+                    let parts = try await measure(DisconnectedView(message: message), state, size, until: "retry")
+                    let retry = try XCTUnwrap(parts["retry"], place).frame
+                    XCTAssertGreaterThanOrEqual(retry.minY, 24, place)
+                    XCTAssertLessThanOrEqual(retry.maxY, size.height - 23.4, "\(place): Retry is whole")
+                    let boxes = parts.filter { $0.key.hasPrefix("box ") }
+                    XCTAssertEqual(boxes.count, 3, place)
+                    for (box, r) in boxes {
+                        XCTAssertEqual(r.frame.width, DisconnectedView.width, accuracy: 0.6, "\(place): \(box)")
+                        XCTAssertEqual(r.frame.midX, size.width / 2, accuracy: 0.6, "\(place): \(box)")
+                    }
+                    let icon = try XCTUnwrap(parts["icon"], place).frame
+                    XCTAssertGreaterThanOrEqual(icon.minY, 23.4, "\(place): the icon is whole")
+                    if size.height > 800, count == 1 {
+                        XCTAssertEqual((icon.minY + retry.maxY) / 2, size.height / 2, accuracy: 6, "\(place): centred")
+                    }
                 }
             }
         }
@@ -154,25 +160,32 @@ final class PanelTests: XCTestCase {
     // MARK: Part 9: Settings, Welcome and the tour
 
     func testTitleAndButtonsOfAPanelStayInSightInEveryWindow() async throws {
-        let contexts = (0..<6).map { "arn:aws:eks:eu-west-1:000000000000:cluster/checkout-production-eu-west-\($0)" }
-        for height: CGFloat in [520, 600, 720, 900] {
-            // What is left below the toolbar.
-            let space = CGSize(width: 660, height: height - 52)
-            let state = AppState()
-            state.context = contexts[0]
-            let settings = try await measure(SettingsView().padding(Theme.panelMargin).frame(width: space.width, height: space.height),
-                                             state, space, until: "settings button")
-            let welcome = try await measure(FirstRunView(contexts: contexts, onPick: { _ in }, onSkip: {})
-                .padding(Theme.panelMargin).frame(width: space.width, height: space.height), state, space, until: "welcome button")
-            for (parts, title, button) in [(settings, "settings title", "settings button"), (welcome, "welcome title", "welcome button")] {
-                let t = try XCTUnwrap(parts[title]), b = try XCTUnwrap(parts[button])
-                XCTAssertGreaterThanOrEqual(t.frame.minY, Theme.panelMargin + 20, "\(height): \(title)")
-                XCTAssertLessThanOrEqual(b.frame.maxY, space.height - Theme.panelMargin - 20, "\(height): \(button)")
-                XCTAssertGreaterThan(b.frame.minY, t.frame.maxY + 100, "\(height): room between them")
-                for r in [t, b] { XCTAssertGreaterThanOrEqual(r.frame.width, r.whole.width - 0.6, "\(height)") }
+        try await ScrollBars.each { bar in
+            let contexts = (0..<6).map { "arn:aws:eks:eu-west-1:000000000000:cluster/checkout-production-eu-west-\($0)" }
+            for height: CGFloat in [520, 600, 720, 900] {
+                // What is left below the toolbar.
+                let space = CGSize(width: 660, height: height - 52)
+                let state = AppState()
+                state.context = contexts[0]
+                let settings = try await measure(SettingsView().padding(Theme.panelMargin).frame(width: space.width, height: space.height),
+                                                 state, space, until: "settings button")
+                if height == 520 { XCTAssertNotNil(beside, "Settings scrolls in the small window") }
+                XCTAssertGreaterThanOrEqual(beside ?? 460, 460 - 2 * 26, "\(height), \(bar): Settings ends before the bar")
+                let welcome = try await measure(FirstRunView(contexts: contexts, onPick: { _ in }, onSkip: {})
+                    .padding(Theme.panelMargin).frame(width: space.width, height: space.height), state, space, until: "welcome button")
+                for (parts, title, button) in [(settings, "settings title", "settings button"), (welcome, "welcome title", "welcome button")] {
+                    let t = try XCTUnwrap(parts[title]), b = try XCTUnwrap(parts[button])
+                    XCTAssertGreaterThanOrEqual(t.frame.minY, Theme.panelMargin + 20, "\(height): \(title)")
+                    XCTAssertLessThanOrEqual(b.frame.maxY, space.height - Theme.panelMargin - 20, "\(height): \(button)")
+                    XCTAssertGreaterThan(b.frame.minY, t.frame.maxY + 100, "\(height): room between them")
+                    for r in [t, b] { XCTAssertGreaterThanOrEqual(r.frame.width, r.whole.width - 0.6, "\(height)") }
+                }
+                // What scrolls between them is as wide with a bar as without one.
+                XCTAssertEqual(try XCTUnwrap(settings["settings middle"]).frame.width, 460 - 2 * 26, accuracy: 0.6, "\(height), \(bar)")
+                XCTAssertEqual(try XCTUnwrap(settings["settings middle"]).frame.maxX, try XCTUnwrap(settings["settings button"]).frame.maxX, accuracy: 0.6, "\(height), \(bar)")
+                let promise = try XCTUnwrap(welcome["welcome promise"])
+                XCTAssertGreaterThan(promise.frame.height, promise.whole.height * 1.5, "\(height): the sentence wraps, it is not cut")
             }
-            let promise = try XCTUnwrap(welcome["welcome promise"])
-            XCTAssertGreaterThan(promise.frame.height, promise.whole.height * 1.5, "\(height): the sentence wraps, it is not cut")
         }
     }
 
@@ -189,6 +202,7 @@ final class PanelTests: XCTestCase {
         let long = [arn + "checkout-production-eu-west-1", arn + "payments-production-eu-west-1",   // only the middle
                     arn + "checkout-production-eu-west-2",                                          // only the last letter
                     "gke_made-up-project_europe-west4-a_customer-notifications-and-reconciliation-staging-blue-green"]
+        try await ScrollBars.each { bar in
         for size in Self.sizes {
             let state = AppState()
             state.context = long[0]
@@ -224,9 +238,10 @@ final class PanelTests: XCTestCase {
                     let bold = place == "list" && name == state.context
                     XCTAssertGreaterThan(f.height, one * 1.8, "\(place) \(size): \(name) goes on below")
                     XCTAssertGreaterThanOrEqual(f.height, height(shown, bold ? font.weight(.semibold) : font, width: f.width) - 1,
-                                                "\(place) \(size): \(name) is whole")
+                                                "\(place) \(size), \(bar): \(name) is whole")
                 }
             }
+        }
         }
     }
 
@@ -256,6 +271,39 @@ final class PanelTests: XCTestCase {
                 try await Task.sleep(for: .milliseconds(20))
             }
             XCTAssertTrue(meter.tips.contains(name), "\(place): \(meter.tips)")
+        }
+    }
+
+    /// The fade once covered the always-shown bar beside Settings. It must be
+    /// drawn there, and the mouse wheel must move the content under it.
+    func testAPanelThatScrollsShowsItsBarAndFollowsTheWheel() async throws {
+        for style in ScrollBars.both {
+            ScrollBars.use(style)
+            defer { ScrollBars.use(nil) }
+            let size = CGSize(width: 100, height: 200), wide: CGFloat = 60
+            let host = NSHostingView(rootView: FadingScroll { Color.white.frame(width: wide, height: 900) }.frame(width: wide, height: 200)
+                .frame(width: size.width, height: size.height, alignment: .leading).background(Color.black))
+            let window = NSWindow(contentRect: CGRect(origin: .zero, size: size), styleMask: .borderless, backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.contentView = host
+            defer { window.contentView = nil; window.close() }
+            func settle() async throws { for _ in 0..<10 { host.layoutSubtreeIfNeeded(); try await Task.sleep(for: .milliseconds(20)) } }
+            try await settle()
+            func find(_ v: NSView) -> NSScrollView? { (v as? NSScrollView) ?? v.subviews.lazy.compactMap(find).first }
+            let scroll = try XCTUnwrap(find(host))
+            let rep = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+            host.cacheDisplay(in: host.bounds, to: rep)
+            let scale = CGFloat(rep.pixelsWide) / size.width
+            let beside = (0..<Int(ListMetrics.scroller)).map { rep.colorAt(x: Int((wide + CGFloat($0) + 0.5) * scale), y: Int(100 * scale))?.usingColorSpace(.sRGB)?.redComponent ?? -1 }
+            if style == .legacy {
+                XCTAssertEqual(beside.count, 15)
+                XCTAssertGreaterThan(beside.max() ?? 0, 0.1, "the bar is drawn beside the content: \(beside)")
+            }
+            XCTAssertEqual(scroll.contentView.bounds.minY, 0, accuracy: 0.6)
+            let wheel = try XCTUnwrap(CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: -120, wheel2: 0, wheel3: 0))
+            scroll.scrollWheel(with: try XCTUnwrap(NSEvent(cgEvent: wheel)))
+            try await settle()
+            XCTAssertGreaterThan(scroll.contentView.bounds.minY, 50, "\(style.rawValue): the wheel scrolls")
         }
     }
 

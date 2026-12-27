@@ -23,7 +23,7 @@ struct EventsFeedView: View {
                     .fixedSize()
                     .rowPart("switch")
             }
-            .padding(.horizontal, ListMetrics.edge)
+            .listEdges()
             .padding(.top, 20)
             .padding(.bottom, 12)
 

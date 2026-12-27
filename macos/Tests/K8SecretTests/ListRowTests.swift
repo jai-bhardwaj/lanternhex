@@ -11,9 +11,7 @@ final class ListRowTests: XCTestCase {
     private struct Sized { let window: CGFloat; let rows: CGFloat; let height: CGFloat; let list: CGFloat }
 
     /// The windows the lists were designed for, with the sidebar as it is there.
-    private static let sizes: [Sized] = [
-        sized(660, 520), sized(860, 620), sized(1100, 720), sized(1500, 900),
-    ]
+    private static var sizes: [Sized] { [sized(660, 520), sized(860, 620), sized(1100, 720), sized(1500, 900)] }
     private static func sized(_ window: CGFloat, _ height: CGFloat) -> Sized {
         let sidebar = window < 980 ? VNextSidebar.collapsedWidth : VNextSidebar.expandedWidth
         let list = window < 780 ? window - sidebar : ListMetrics.listWidth(window: window, sidebar: sidebar)
@@ -107,10 +105,12 @@ final class ListRowTests: XCTestCase {
 
     private struct Measured { let id: String; let row: CGRect; let parts: [String: RowPartMeter.Reading] }
 
-    private func measure(_ type: ResourceType, _ size: Sized, all: Bool) async throws -> [Measured] {
+    private func measure(_ type: ResourceType, _ size: Sized, all: Bool, long: Bool = false) async throws -> [Measured] {
         let rows = rows(of: type, all: all)
         let meters = rows.map { _ in RowPartMeter() }
-        let list = List(Array(rows.enumerated()), id: \.offset) { i, row in
+        // A long list has 40 more rows under the measured ones.
+        let shown = rows + (long ? (0..<40).map { ("more \($0)", rows[0].view) } : [])
+        let list = List(Array(shown.enumerated()), id: \.offset) { i, row in
             Group {
                 if let kind = type.starKind {
                     row.view.favouriteRow(kind, namespace: "x", name: row.id)
@@ -121,7 +121,7 @@ final class ListRowTests: XCTestCase {
             .vnextRow(isSelected: false)
             .rowPart("row")
             .resourceListRow()
-            .environment(\.rowPartMeter, meters[i])
+            .environment(\.rowPartMeter, i < meters.count ? meters[i] : nil)
         }
         .vnextListPane()
         .environment(\.listRowsWidth, size.rows)
@@ -137,6 +137,7 @@ final class ListRowTests: XCTestCase {
             try await Task.sleep(for: .milliseconds(20))
         }
         try await Task.sleep(for: .milliseconds(60))
+        XCTAssertEqual(ScrollBars.taken(in: window.contentView), long ? ListMetrics.scroller : 0, "\(type.rawValue): the bar this case is about")
         return try zip(rows, meters).map { row, meter in
             Measured(id: row.id, row: try XCTUnwrap(meter.parts["row"], "\(type.rawValue) \(row.id)").frame,
                      parts: meter.parts.filter { $0.key != "row" })
@@ -151,19 +152,22 @@ final class ListRowTests: XCTestCase {
         .secrets: ["keys"], .configmaps: ["keys"],
     ]
 
+    /// With both kinds of scroll bar, and with a list shorter and longer than the window.
     func testNothingIsCutOffOverlapsOrWandersInAnyListAtAnyWidth() async throws {
-        for type in ResourceType.allCases {
-            for size in Self.sizes {
-                for all in [false, true] {
-                    try await check(type, size, all: all)
+        try await ScrollBars.each { bar in
+            for type in ResourceType.allCases {
+                for size in Self.sizes {
+                    for all in [false, true] {
+                        for long in [false, true] { try await check(type, size, all: all, long: long, bar) }
+                    }
                 }
             }
         }
     }
 
-    private func check(_ type: ResourceType, _ size: Sized, all: Bool) async throws {
-        let place = "\(type.rawValue) at \(Int(size.window)), \(all ? "all namespaces" : "one namespace")"
-        let rows = try await measure(type, size, all: all)
+    private func check(_ type: ResourceType, _ size: Sized, all: Bool, long: Bool, _ bar: String) async throws {
+        let place = "\(type.rawValue) at \(Int(size.window)), \(all ? "all namespaces" : "one namespace"), \(long ? "long" : "short"), \(bar)"
+        let rows = try await measure(type, size, all: all, long: long)
         for row in rows {
             let missing = Set(["name", "age"] + (all ? ["namespace"] : [])).subtracting(row.parts.keys)
             XCTAssertTrue(missing.isEmpty, "\(place): \(row.id) lacks \(missing)")
@@ -238,14 +242,15 @@ final class ListRowTests: XCTestCase {
             if button { Button("+ New") {}.buttonStyle(Theme.SoftPill()) }
         }
         .environment(\.rowPartMeter, meter)
-        .frame(width: 340))
-        host.frame = NSRect(x: 0, y: 0, width: 340, height: 100)
+        .frame(width: 340 + ListMetrics.scroller))
+        host.frame = NSRect(x: 0, y: 0, width: 340 + ListMetrics.scroller, height: 100)
         host.layoutSubtreeIfNeeded()
         return (host.fittingSize.height, meter)
     }
 
-    func testTheTitleLineIsOneLineOfOneHeightInEveryList() throws {
+    func testTheTitleLineIsOneLineOfOneHeightInEveryList() async throws {
         var heights: Set<CGFloat> = []
+        try await ScrollBars.each { _ in
         for type in ResourceType.allCases {
             for subtitle in ["1234 in all namespaces", "not readable in all namespaces", "7 in shop", "1234 in \(Self.ns40)"] {
                 let (height, meter) = try header(type.rawValue, subtitle, button: type == .configmaps)
@@ -262,6 +267,7 @@ final class ListRowTests: XCTestCase {
                     XCTAssertLessThanOrEqual(words.frame.maxX, button.frame.minX, place)
                 }
             }
+        }
         }
         XCTAssertEqual(heights.count, 1, "\(heights)")
     }
@@ -306,13 +312,53 @@ final class ListRowTests: XCTestCase {
         XCTAssertEqual(try scroll().contentView.bounds.minY, top, accuracy: 1, "another namespace opens at the top")
     }
 
+    /// A list that grows longer than the window, and a mouse plugged in while
+    /// it is open: names, columns, ages and the filter field above stay in line.
+    func testNothingMovesWhenAListGrowsOrTheKindOfBarChanges() async throws {
+        defer { ScrollBars.use(nil) }
+        let state = AppState(), meter = RowPartMeter()
+        state.allNamespaces = false
+        state.selectedNamespace = K8sNamespace(id: "shop", name: "shop", status: "Active")
+        state.selectedResourceType = .pods
+        struct Pane: View {
+            var body: some View {
+                PodsListView().environment(\.listRowsWidth, 340).frame(width: 340 + ListMetrics.scroller, height: 500)
+            }
+        }
+        ScrollBars.use(.overlay)
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 500), styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let host = NSHostingView(rootView: Pane().environment(state).environment(\.rowPartMeter, meter)
+            .frame(width: 400, height: 500, alignment: .leading))
+        window.contentView = host
+        defer { window.contentView = nil; window.close() }
+        var ends: Set<CGFloat> = []
+        for style in [NSScroller.Style.overlay, .legacy, .overlay, .legacy] {
+            ScrollBars.use(style)
+            for count in [1, 80, 1] {
+                state.pods = (0..<count).map { pod("p-\($0)", ns: "shop") }
+                for _ in 0..<15 { host.layoutSubtreeIfNeeded(); try await Task.sleep(for: .milliseconds(20)) }
+                let place = "\(count) pods, \(style == .legacy ? "always shown" : "hides")"
+                XCTAssertGreaterThanOrEqual(try XCTUnwrap(ScrollBars.free(in: host)), 340, "\(place): the rows end before the bar")
+                XCTAssertEqual(ScrollBars.taken(in: host), style == .legacy && count > 1 ? 15 : 0, place)
+                XCTAssertEqual(try XCTUnwrap(meter.parts["age"], place).frame.maxX, 340 - ListMetrics.edge, accuracy: 0.6, place)
+                XCTAssertEqual(try XCTUnwrap(meter.parts["filter"], place).frame.maxX, 340 - ListMetrics.edge, accuracy: 0.6, place)
+                ends.insert(try XCTUnwrap(meter.parts["status"], place).frame.minX.rounded())
+            }
+        }
+        XCTAssertEqual(ends.count, 1, "columns at \(ends)")
+    }
+
     // MARK: Widths
 
-    func testTheListTakesItsShareOfTheWindow() {
+    func testTheListTakesItsShareOfTheWindow() async {
+        await ScrollBars.each { _ in
         let bar = ListMetrics.scroller
+        XCTAssertEqual(bar, NSScroller.preferredScrollerStyle == .legacy ? 15 : 0)
         for (window, sidebar, width) in [(860, 56, 340), (1100, 216, 354), (1100, 56, 418), (1500, 216, 514),
                                          (1600, 216, 520), (2560, 216, 520)] as [(CGFloat, CGFloat, CGFloat)] {
             XCTAssertEqual(ListMetrics.listWidth(window: window, sidebar: sidebar), width + bar, "\(window)")
+        }
         }
     }
 

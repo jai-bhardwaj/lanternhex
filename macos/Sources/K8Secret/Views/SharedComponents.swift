@@ -208,7 +208,7 @@ struct PaneHeader<Trailing: View>: View {
             trailing.fixedSize().rowPart("trailing")
         }
         .frame(height: 32)
-        .padding(.horizontal, ListMetrics.edge)
+        .listEdges()
         .padding(.top, 20)
         .padding(.bottom, 10)
     }
@@ -286,13 +286,14 @@ struct FilterField: View {
                 RoundedRectangle(cornerRadius: 7)
                     .strokeBorder(focused ? accent : Theme.line, lineWidth: 1)
             )
+            .background { Color.clear.rowPart("filter") }
             .focused($focused)
             // Esc in the field clears it first, then leaves it — Finder's
             // and Mail's search behaviour.
             .onExitCommand {
                 if text.isEmpty { focused = false } else { text = "" }
             }
-            .padding(.horizontal, ListMetrics.edge)
+            .listEdges()
             .padding(.bottom, 8)
             .motion(Motion.stateChange, value: focused)
             // ⌘F jumps into the list's filter, as in every Mac list app.
@@ -769,6 +770,28 @@ struct KVDetailRow: View {
     static let labelWidth: CGFloat = 170
     let label: String
     let value: String
+    /// For numbers, addresses and versions: "…500m" read as another number, so
+    /// they go on below instead of being cut. Names are cut in the middle.
+    var whole = false
+
+    /// The two halves of "requests / limits" and of "x% of request, y% of
+    /// limit" each start a line of their own when they do not fit on one.
+    static func inLines(_ value: String) -> String {
+        value.replacingOccurrences(of: "  /  ", with: "  /\n")
+            .replacingOccurrences(of: ", ", with: ",\n")
+            .replacingOccurrences(of: " per pod", with: " per\u{A0}pod")
+    }
+
+    @ViewBuilder private var valueText: some View {
+        if whole {
+            ViewThatFits(in: .horizontal) {
+                Text(value).lineLimit(1)
+                Text(Self.inLines(value)).lineLimit(nil).fixedSize(horizontal: false, vertical: true)
+            }
+        } else {
+            Text(value).lineLimit(1).truncationMode(.middle)
+        }
+    }
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
@@ -776,12 +799,11 @@ struct KVDetailRow: View {
                 .font(.system(size: 12.5))
                 .foregroundStyle(Theme.text3)
                 .frame(width: Self.labelWidth, alignment: .leading)
-            Text(value)
+            valueText
                 .font(.system(size: 12.5, design: .monospaced))
                 .foregroundStyle(Theme.text)
-                .lineLimit(1)
-                .truncationMode(.middle)
                 .textSelection(.enabled)
+                .rowPart("value \(label)")
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(.vertical, 3.5)
@@ -851,6 +873,26 @@ struct FitOrScroll<Content: View>: View {
     }
 }
 
+/// Scrolls up and down. An always-shown scroll bar takes no width from the
+/// content: it stands in the free margin at the right, so the content keeps in
+/// line with what is above it and does not move when it grows.
+struct SteadyScroll<Content: View>: View {
+    /// Where the margin is: inside the content, or beside this view.
+    var marginOutside = false
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        GeometryReader { view in
+            ScrollView {
+                content
+                    .frame(width: view.size.width)
+                    .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+            }
+            .frame(width: view.size.width + (marginOutside ? ListMetrics.scroller : 0))
+        }
+    }
+}
+
 private struct HiddenBelow: PreferenceKey {
     static let defaultValue: CGFloat = 0
     static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
@@ -868,7 +910,7 @@ struct FadingScroll<Content: View>: View {
 
     var body: some View {
         GeometryReader { view in
-            ScrollView {
+            SteadyScroll(marginOutside: true) {
                 content.background {
                     GeometryReader { all in
                         Color.clear.preference(key: HiddenBelow.self,
@@ -884,6 +926,8 @@ struct FadingScroll<Content: View>: View {
                     LinearGradient(colors: [.black, more ? .clear : .black], startPoint: .top, endPoint: .bottom)
                         .frame(height: Self.fade)
                 }
+                // The bar stands beside the content and must stay visible.
+                .padding(.trailing, -ListMetrics.scroller)
             }
         }
     }

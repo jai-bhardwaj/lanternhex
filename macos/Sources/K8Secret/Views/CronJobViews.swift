@@ -88,7 +88,7 @@ struct CronJobDetailView: View {
                 case .yaml:
                     ResourceYAMLView(type: .cronjobs, namespace: cj.namespace, name: cj.name)
                 case .overview:
-                    ScrollView {
+                    SteadyScroll {
                 VStack(alignment: .leading, spacing: 20) {
                     statGrid(cj)
                     scheduleNote(cj)

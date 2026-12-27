@@ -60,7 +60,7 @@ struct DeploymentDetailView: View {
 
             switch state.deploymentDetailTab {
             case .overview:
-                ScrollView {
+                SteadyScroll {
                     VStack(alignment: .leading, spacing: 20) {
                         statTiles(dep)
                         scaleSection(dep)
@@ -71,7 +71,7 @@ struct DeploymentDetailView: View {
                     .padding(24)
                 }
             case .events:
-                ScrollView {
+                SteadyScroll {
                     VStack(alignment: .leading, spacing: 20) {
                         eventsBlock
                     }
@@ -379,12 +379,12 @@ struct DeploymentDetailView: View {
                 .foregroundStyle(Theme.text3)
                 .padding(.bottom, 4)
             ForEach(Array(dep.images.enumerated()), id: \.offset) { i, image in
-                KVDetailRow(label: i == 0 ? "Image" : "", value: image)
+                KVDetailRow(label: i == 0 ? "Image" : "", value: image, whole: true)
             }
             KVDetailRow(label: "Strategy", value: dep.strategy.isEmpty ? "—" : dep.strategy)
             KVDetailRow(label: "Selector",
                         value: dep.labels["app"].map { "app=\($0)" } ?? "—")
-            KVDetailRow(label: "Requests / Limits", value: state.requestsSummary(of: dep) ?? "—")
+            KVDetailRow(label: "Requests / Limits", value: state.requestsSummary(of: dep) ?? "—", whole: true)
             if !dep.conditions.isEmpty {
                 HStack(alignment: .firstTextBaseline, spacing: 12) {
                     Text("Conditions")

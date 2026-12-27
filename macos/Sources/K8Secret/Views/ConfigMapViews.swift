@@ -162,7 +162,7 @@ struct ConfigMapDetailView: View {
                         Label("Empty ConfigMap", systemImage: "slider.horizontal.3")
                     } description: { Text("No keys yet.") }
                 } else {
-                    ScrollView {
+                    SteadyScroll {
                         LazyVStack(spacing: 1) {
                             ForEach(state.configMapData) { row(cm, $0) }
                         }

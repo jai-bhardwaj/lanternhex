@@ -80,7 +80,7 @@ struct IngressDetailView: View {
                 case .yaml:
                     ResourceYAMLView(type: .ingresses, namespace: ing.namespace, name: ing.name)
                 case .overview:
-                    ScrollView {
+                    SteadyScroll {
                 VStack(alignment: .leading, spacing: 20) {
                     section("Routing") {
                         KVGrid(rows: [
