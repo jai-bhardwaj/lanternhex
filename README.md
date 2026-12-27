@@ -26,7 +26,7 @@ Lanternhex talks to the Kubernetes API directly using your `~/.kube/config` (it 
 
 ### Overview — the answer before the detail
 
-A health ring and one sentence: how much of the cluster is where it should be. What needs attention is listed under it, so the first screen is a verdict rather than a table you have to read.
+One sentence, and one lantern for each pod: lit when it runs, dark when it doesn't. What needs attention is listed under it, so the first screen is a verdict rather than a table you have to read.
 
 ### Deployments — scale in place, watch the rollout
 
@@ -76,7 +76,7 @@ And it opens like an app: the mark assembles, then flies into the rail it become
 
 ### Everywhere else
 
-⌘K jumps to any resource in any namespace by name. Port-forwards live in the rail's foot with a live dot each. Events stream per resource and cluster-wide. Every list is keyboard-navigable, and background polling never moves your selection or your scroll.
+⌘K jumps to any resource in any namespace by name, and does things with it: `shop checkout logs`. Port-forwards live in the rail's foot with a live dot each. Events stream per resource and cluster-wide. Every list is keyboard-navigable, and background polling never moves your selection or your scroll.
 
 ---
 

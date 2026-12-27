@@ -182,3 +182,24 @@ The five places that wrote to the clipboard directly now go through `SecretPaste
 - An undo toast after stopping a port forward. A confirm for "Stop All", which covers every cluster.
 - Deployment CPU and memory read from the Pods screen's data ("no usage").
 - YAML diff before Apply.
+
+## The redesign after 0.7.5
+
+What the new screens add or change. Where this differs from a line above, this one holds.
+
+| Interaction | What it does now |
+|---|---|
+| Overview | A verdict in words and one lantern for each pod, lit when it runs. A click opens the pod. Past 300 pods or 12 namespaces, a lantern is a namespace. The ring and the stat cards are gone. |
+| A broken deployment or pod | Its pane says when it broke, how it ended, the last line of its log and what the last rollout changed, with Roll back beside it. "Right after" is only said when the cluster's own times say so. |
+| Roll back | Always asks first, and names what goes back. It sends the whole old pod template, as `kubectl rollout undo` does. |
+| History tab | Every rollout the cluster still keeps. Values whose names may hold a password are not shown. |
+| Secrets and configmaps | Say which deployments use them. After a change, they say who still runs with the old values and offer Restart. |
+| A revealed secret | Dark ink on white, with the seconds until it is covered again. Long values start shortened. |
+| A secret changed by someone else | "Load the latest and keep mine" puts your changes on top of the new version. |
+| Palette | Takes several words ("shop checkout logs"). Tab adds a step, Delete takes it back, Return runs. |
+| Letters | O L E H Y C R S F act on what is open, `.` lists its actions, `/` filters, `?` shows them all. Only while nobody types and no panel is open. |
+| Back and forward | ⌘[ and ⌘]: screen, namespace and open row. |
+| kubectl line | Under every detail pane; a click copies the command for what is on screen. |
+| Lists | In all namespaces, rows stand under their namespace. Healthy states are plain text, so colour means a problem. "3 need attention" leaves only those. |
+| Labels | Sentence case. No tracked capitals. |
+| Cluster stops answering | A bar says how old the screen is and has Try now. What would change the cluster is off until it answers. |
