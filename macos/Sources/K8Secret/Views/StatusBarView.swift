@@ -1,6 +1,8 @@
 import SwiftUI
 
 struct StatusBarView: View {
+    static let height: CGFloat = 32
+
     @Environment(AppState.self) private var state
     var body: some View {
         HStack(spacing: 0) {
@@ -11,7 +13,7 @@ struct StatusBarView: View {
             rightSection
         }
         .padding(.horizontal, 18)
-        .frame(height: 32)
+        .frame(height: Self.height)
         .frame(maxWidth: .infinity)
         .overlay(alignment: .top) {
             // The cluster tint's second anchor (the context dot is the first):
@@ -47,9 +49,9 @@ struct StatusBarView: View {
             } label: {
                 HStack(spacing: 6) {
                     Circle()
-                        .fill(state.connectionState == .connected ? Theme.ok : Theme.bad)
+                        .fill(state.connectionState == .connected && !state.clusterUnreachable ? Theme.ok : Theme.bad)
                         .frame(width: 6, height: 6)
-                    Text(state.connectionState == .connected ? "Connected · \(state.context)" : "Not connected")
+                    Text(state.connectionText)
                         .foregroundStyle(hoveringCluster ? Theme.text : Theme.text2)
                         .lineLimit(1)
                         .truncationMode(.middle)

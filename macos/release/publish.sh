@@ -128,7 +128,7 @@ lipo -create \
 
 # Assert both slices actually made it in, rather than trusting lipo silently.
 for SLICE in arm64 x86_64; do
-    lipo -info "$BINARY" | grep -q "$SLICE" || fail "Universal binary is missing the $SLICE slice"
+    grep -q "$SLICE" <<< "$(lipo -info "$BINARY")" || fail "Universal binary is missing the $SLICE slice"
 done
 ok "Universal binary: $(lipo -info "$BINARY" | sed 's/.*are: //')"
 

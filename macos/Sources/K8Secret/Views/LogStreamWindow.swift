@@ -12,9 +12,9 @@ struct LogStreamWindow: View {
     }
     @State private var state: LogStreamState
 
-    init(logID: LogStreamID) {
+    init(logID: LogStreamID, state: LogStreamState? = nil) {
         self.logID = logID
-        self._state = State(initialValue: LogStreamState(id: logID))
+        self._state = State(initialValue: state ?? LogStreamState(id: logID))
     }
 
     /// The saved tint of the cluster this stream belongs to, so this window
@@ -58,12 +58,7 @@ struct LogStreamWindow: View {
         }
         .frame(minWidth: 700, minHeight: 400)
         .navigationTitle("\(logID.pod) — \(logID.container)")
-        .task {
-            await state.start()
-        }
-        .onDisappear {
-            state.stop()
-        }
+        .background(WindowLife(shown: { state.windowShown() }, closed: { state.windowClosed() }))
     }
 
     // MARK: - Toolbar
@@ -106,12 +101,17 @@ struct LogStreamWindow: View {
             .padding(.horizontal, 8)
             .padding(.vertical, 5)
             .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 6))
-            .frame(maxWidth: 300)
+            .rowPart("log search")
+            .frame(minWidth: 160, maxWidth: 300)
 
-            // Level filter pills
-            levelFilters
+            // First the search field shrinks to its 160, then the level names go.
+            ViewThatFits(in: .horizontal) {
+                levelFilters(names: true)
+                levelFilters(names: false)
+            }
+            .layoutPriority(1)
 
-            Spacer()
+            Spacer(minLength: 0).layoutPriority(-1)
 
             // Wrap toggle
             Button {
@@ -187,13 +187,13 @@ struct LogStreamWindow: View {
             .accessibilityLabel(state.isStreaming ? "Pause stream" : "Resume stream")
         }
         .padding(.horizontal, 12)
-        .padding(.vertical, 8)
+        .frame(height: 40)
         .background(Theme.inset)
     }
 
     // MARK: - Level filters
 
-    private var levelFilters: some View {
+    private func levelFilters(names: Bool) -> some View {
         HStack(spacing: 4) {
             ForEach(LogStreamState.LogLevel.allCases.filter { $0 != .other }) { level in
                 let count = state.levelCounts[level] ?? 0
@@ -206,16 +206,21 @@ struct LogStreamWindow: View {
                         Circle()
                             .fill(level.color)
                             .frame(width: 6, height: 6)
-                        Text(level.rawValue)
-                            .font(.system(size: 10.5, weight: .medium, design: .monospaced))
+                        if names {
+                            Text(level.rawValue)
+                                .font(.system(size: 10.5, weight: .medium, design: .monospaced))
+                        }
                         if count > 0 {
                             Text(verbatim: "\(count)")
                                 .font(.system(size: 10.5, weight: .bold, design: .monospaced))
                                 .foregroundStyle(level.color)
                         }
                     }
+                    .fixedSize()
+                    .rowPart("level \(level.rawValue)")
                     .padding(.horizontal, 6)
-                    .padding(.vertical, 3)
+                    .frame(minWidth: 20, minHeight: 20)
+                    .contentShape(Rectangle())
                     .background(
                         isActive ? level.color.opacity(0.15) : Color.clear,
                         in: RoundedRectangle(cornerRadius: 4)
@@ -227,6 +232,9 @@ struct LogStreamWindow: View {
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(isActive ? Theme.text : Theme.text2)
+                .tip(names ? "" : level.rawValue)
+                .accessibilityLabel("\(level.rawValue), \(count) lines")
+                .accessibilityAddTraits(isActive ? .isSelected : [])
             }
         }
     }
@@ -264,6 +272,7 @@ struct LogStreamWindow: View {
                 Text(state.isStreaming ? "Streaming" : "Paused")
                     .font(.system(size: 10.5, weight: .medium, design: .monospaced))
             }
+            .fixedSize()
 
             Rectangle().fill(.quaternary).frame(width: 1, height: 12)
 
@@ -271,11 +280,13 @@ struct LogStreamWindow: View {
             Text(verbatim: "\(state.filteredLines.count) lines")
                 .font(.system(size: 10.5, design: .monospaced))
                 .foregroundStyle(Theme.text2)
+                .fixedSize()
 
             if state.filteredLines.count != state.lines.count {
                 Text(verbatim: "(\(state.lines.count) total)")
                     .font(.system(size: 10.5, design: .monospaced))
                     .foregroundStyle(Theme.text3)
+                    .fixedSize()
             }
 
             // The buffer is capped, so say when history has scrolled out of it
@@ -284,6 +295,8 @@ struct LogStreamWindow: View {
                 Text("· \(state.droppedLines) earlier lines dropped")
                     .font(.system(size: 10.5, design: .monospaced))
                     .foregroundStyle(Theme.text3)
+                    .lineLimit(1)
+                    .layoutPriority(-1)
                     .tip("The log buffer holds the most recent lines only. Older output is no longer in memory.")
                     .accessibilityLabel("\(state.droppedLines) earlier lines dropped from the buffer")
             }
@@ -300,17 +313,24 @@ struct LogStreamWindow: View {
                         .font(.system(size: 10.5, design: .monospaced))
                         .foregroundStyle(Theme.bad)
                         .lineLimit(1)
+                        .tip(err)
                 }
             }
 
             // Pod info
-            Text("\(logID.namespace)/\(logID.pod)")
+            Text(verbatim: "\(logID.namespace)/\(logID.pod)")
                 .font(.system(size: 10.5, design: .monospaced))
                 .foregroundStyle(Theme.text3)
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .tip("\(logID.namespace)/\(logID.pod)")
 
-            Text(logID.container)
+            Text(verbatim: logID.container)
                 .font(.system(size: 10.5, weight: .medium, design: .monospaced))
                 .foregroundStyle(Theme.text2)
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .tip(logID.container)
         }
         .padding(.horizontal, 12)
         .frame(height: 24)
@@ -327,7 +347,7 @@ struct SelectableLogView: NSViewRepresentable {
     @Binding var follow: Bool
     let jumpToken: Int
 
-    func makeNSView(context: Context) -> NSScrollView {
+    static func makeScrollView(inset: NSSize) -> NSScrollView {
         // AppKit's own factory sets the text view up to grow with its text
         // (vertically resizable, width-tracking, unbounded max size). A bare
         // NSTextView() kept its first frame, so the scroll range stayed a few
@@ -343,7 +363,15 @@ struct SelectableLogView: NSViewRepresentable {
         textView.isAutomaticQuoteSubstitutionEnabled = false
         textView.isAutomaticDashSubstitutionEnabled = false
         textView.isAutomaticTextReplacementEnabled = false
-        textView.textContainerInset = NSSize(width: 8, height: 4)
+        textView.textContainerInset = inset
+        scrollView.hasVerticalScroller = true
+        scrollView.drawsBackground = false
+        return scrollView
+    }
+
+    func makeNSView(context: Context) -> NSScrollView {
+        let scrollView = Self.makeScrollView(inset: NSSize(width: 8, height: 4))
+        let textView = scrollView.documentView as! NSTextView
 
         if wrapLines {
             textView.textContainer?.widthTracksTextView = true
@@ -355,9 +383,7 @@ struct SelectableLogView: NSViewRepresentable {
             textView.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
         }
 
-        scrollView.hasVerticalScroller = true
         scrollView.hasHorizontalScroller = !wrapLines
-        scrollView.drawsBackground = false
 
         context.coordinator.textView = textView
         context.coordinator.observe(scrollView) { atEnd in
@@ -408,14 +434,30 @@ struct SelectableLogView: NSViewRepresentable {
     final class Coordinator {
         var textView: NSTextView?
         var lastLineCount = 0
+        var lastLines: [String] = []
+        var staysAtEnd = false
         var lastSearch = ""
         var lastJumpToken = 0
         private weak var scrollView: NSScrollView?
         private var onUserScroll: ((Bool) -> Void)?
         private var scrollingProgrammatically = false
         private var token: NSObjectProtocol?
+        private var sizeToken: NSObjectProtocol?
 
-        deinit { if let token { NotificationCenter.default.removeObserver(token) } }
+        deinit { for token in [token, sizeToken].compactMap({ $0 }) { NotificationCenter.default.removeObserver(token) } }
+
+        /// Keeps the newest line in sight when the pane gets its size or
+        /// changes it. Not for the log window, whose buffer is far longer.
+        func followSize() {
+            guard let scrollView else { return }
+            scrollView.postsFrameChangedNotifications = true
+            sizeToken = NotificationCenter.default.addObserver(
+                forName: NSView.frameDidChangeNotification, object: scrollView, queue: nil
+            ) { [weak self] _ in
+                guard let self, self.staysAtEnd else { return }
+                self.scrollToEnd()
+            }
+        }
 
         /// Watches the clip view so a scroll by the user decides whether the
         /// view keeps following: away from the end pauses, back to it resumes.
@@ -454,7 +496,19 @@ struct SelectableLogView: NSViewRepresentable {
         }
     }
 
-    private func buildAttributedString() -> NSMutableAttributedString {
+    /// One distance between all lines, whatever fonts stand in them.
+    static let lineHeight: CGFloat = 16
+
+    /// A line that wraps goes on under its own text, not under the number.
+    static func paragraph(indent: CGFloat, height: CGFloat = lineHeight) -> NSParagraphStyle {
+        let style = NSMutableParagraphStyle()
+        style.minimumLineHeight = height
+        style.maximumLineHeight = height
+        style.headIndent = indent
+        return style
+    }
+
+    func buildAttributedString() -> NSMutableAttributedString {
         let result = NSMutableAttributedString()
         let monoFont = NSFont.monospacedSystemFont(ofSize: 11, weight: .regular)
         let lineNumFont = NSFont.monospacedSystemFont(ofSize: 10, weight: .regular)
@@ -466,11 +520,11 @@ struct SelectableLogView: NSViewRepresentable {
         ]
         let lineNumAttrs: [NSAttributedString.Key: Any] = [
             .font: lineNumFont,
-            .foregroundColor: NSColor.tertiaryLabelColor
+            .foregroundColor: NSColor(Theme.text3)
         ]
         let tsAttrs: [NSAttributedString.Key: Any] = [
             .font: tsFont,
-            .foregroundColor: NSColor.tertiaryLabelColor
+            .foregroundColor: NSColor(Theme.text3)
         ]
         let errorAttrs: [NSAttributedString.Key: Any] = [
             .font: monoFont,
@@ -488,7 +542,13 @@ struct SelectableLogView: NSViewRepresentable {
 
         let podFont = NSFont.monospacedSystemFont(ofSize: 10, weight: .semibold)
 
+        // The parts before the text have one font of fixed width, so their width
+        // depends only on their length.
+        var paragraphs: [Int: NSParagraphStyle] = [:]
+        let letter = ("0" as NSString).size(withAttributes: [.font: lineNumFont]).width
+
         for (i, line) in lines.enumerated() {
+            let start = result.length
             let lineNum = NSAttributedString(string: String(format: "%4d  ", line.id), attributes: lineNumAttrs)
             result.append(lineNum)
 
@@ -507,6 +567,10 @@ struct SelectableLogView: NSViewRepresentable {
                 result.append(NSAttributedString(string: "\(formatted)  ", attributes: tsAttrs))
             }
 
+            let lead = result.length - start
+            let paragraph = paragraphs[lead] ?? Self.paragraph(indent: ceil(CGFloat(lead) * letter))
+            paragraphs[lead] = paragraph
+
             let textAttrs: [NSAttributedString.Key: Any]
             switch line.level {
             case .error: textAttrs = errorAttrs
@@ -523,6 +587,7 @@ struct SelectableLogView: NSViewRepresentable {
             if i < lines.count - 1 {
                 result.append(NSAttributedString(string: "\n", attributes: defaultAttrs))
             }
+            result.addAttribute(.paragraphStyle, value: paragraph, range: NSRange(location: start, length: result.length - start))
         }
 
         return result

@@ -35,6 +35,11 @@ enum K8sError: LocalizedError {
     case clusterSwitched(writing: Bool)
     /// "Run now" got no answer, so the job may or may not have been made.
     case jobStartUnanswered
+    /// A write went out and the answer is missing or says nothing certain (5xx).
+    /// It may have been carried out, so it is never sent again.
+    case writeUnanswered(String?)
+    /// A write that never left: the connection to the cluster was not made.
+    case notReached(String)
     case configParse(String)
     case authFailed(String)
     case requestFailed(Int, String)
@@ -52,6 +57,9 @@ enum K8sError: LocalizedError {
         case .clusterSwitched(let writing):
             return writing ? "You switched cluster; check whether the change was made." : "You switched cluster."
         case .jobStartUnanswered: return "No answer; check the jobs list before trying again."
+        case .writeUnanswered(let detail):
+            return "\(Self.sentence(detail ?? "The connection broke")) Your change may have arrived. Reload to see."
+        case .notReached(let msg): return msg
         case .configParse(let msg): return "Config parse error: \(msg)"
         case .authFailed(let msg): return "Auth failed: \(msg)"
         case .requestFailed(let code, let msg): return "HTTP \(code): \(Self.readable(msg))"
@@ -62,6 +70,10 @@ enum K8sError: LocalizedError {
 }
 
 extension K8sError {
+    private static func sentence(_ text: String) -> String {
+        text.last.map { ".!?".contains($0) } == true ? text : text + "."
+    }
+
     /// Kubernetes answers with a Status object. Its message is the part a person
     /// can use; the rest pushed it off the end of the toast.
     static func readable(_ body: String) -> String {
@@ -513,15 +525,67 @@ struct PodMetrics: Hashable {
         Self.cpuText(cpuMillis)
     }
 
-    /// One way to write a usage, so the same one reads the same on every screen.
+    /// One way to write a usage, so the same one reads the same on every screen:
+    /// "999m", "1.9 cores", "128 cores". It is rounded first and its form chosen
+    /// after that, so 9.96 is "10" and never "10.0".
     static func cpuText(_ millis: Int) -> String {
-        millis >= 1000 ? String(format: "%.1f", Double(millis) / 1000) + " cores" : "\(millis)m"
+        millis >= 1000 ? cpuRowText(millis) + " cores" : cpuRowText(millis)
     }
 
+    /// The same without "cores", for a list row: four characters at most.
+    static func cpuRowText(_ millis: Int) -> String {
+        millis >= 1000 ? short(Double(millis) / 1000) : "\(millis)m"
+    }
+
+    /// "604Ki", "188Mi", "1.5Gi", "16Gi", "1.0Ti", "8.0Pi": five characters at most.
+    /// From 1000 of a unit on, the next one is used.
     static func memoryText(_ ki: Int) -> String {
-        if ki >= 1024 * 1024 { return String(format: "%.1fGi", Double(ki) / 1024 / 1024) }
-        if ki >= 1024 { return String(format: "%.0fMi", Double(ki) / 1024) }
-        return "\(ki)Ki"
+        if ki < 1000 { return "\(ki)Ki" }
+        let mi = (Double(ki) / 1024).rounded()
+        if mi < 1000 { return String(format: "%.0fMi", mi) }
+        let gi = Double(ki) / 1024 / 1024
+        if gi.rounded() < 1000 { return short(gi) + "Gi" }
+        let ti = gi / 1024
+        if ti.rounded() < 1000 { return short(ti) + "Ti" }
+        return (ti / 1024).rounded() < 1000 ? short(ti / 1024) + "Pi" : short(ti / 1024 / 1024) + "Ei"
+    }
+
+    /// One decimal below 10, none from 10 on.
+    private static func short(_ value: Double) -> String {
+        let tenths = (value * 10).rounded() / 10
+        return String(format: tenths < 10 ? "%.1f" : "%.0f", tenths < 10 ? tenths : value.rounded())
+    }
+
+    /// The reading as exactly as it is known, for the hover text of a rounded one.
+    static func cpuExactText(_ millis: Int) -> String {
+        millis >= 1000 ? trimmed(Double(millis) / 1000, decimals: 3) + " cores" : "\(millis)m"
+    }
+
+    static func memoryExactText(_ ki: Int) -> String {
+        if ki < 1000 { return "\(ki)Ki" }
+        let mi = Double(ki) / 1024
+        if mi < 1000 { return trimmed(mi, decimals: 2) + "Mi" }
+        return mi / 1024 < 1000 ? trimmed(mi / 1024, decimals: 2) + "Gi" : trimmed(mi / 1024 / 1024, decimals: 2) + "Ti"
+    }
+
+    private static func trimmed(_ value: Double, decimals: Int) -> String {
+        var text = String(format: "%.\(decimals)f", value)
+        while text.hasSuffix("0") { text.removeLast() }
+        return text.hasSuffix(".") ? String(text.dropLast()) : text
+    }
+
+    /// "122% of request, 49% of limit", or nil when the pod sets neither.
+    func cpuShare(of pod: K8sPod) -> String? {
+        Self.shareText(request: cpuPercent(pod: pod), limit: cpuLimitPercent(pod: pod))
+    }
+
+    func memoryShare(of pod: K8sPod) -> String? {
+        Self.shareText(request: memPercent(pod: pod), limit: memLimitPercent(pod: pod))
+    }
+
+    private static func shareText(request: Int?, limit: Int?) -> String? {
+        let words = [request.map { "\($0)% of request" }, limit.map { "\($0)% of limit" }].compactMap { $0 }
+        return words.isEmpty ? nil : words.joined(separator: ", ")
     }
 
     var totalMemory: String {
@@ -529,57 +593,37 @@ struct PodMetrics: Hashable {
     }
 
     var cpuMillis: Int {
-        containers.reduce(0) { $0 + parseCPU($1.cpu) }
+        containers.reduce(0) { $0 + Quantity.millicores($1.cpu) }
     }
 
     var memoryKi: Int {
-        containers.reduce(0) { $0 + parseMem($1.memory) }
+        containers.reduce(0) { $0 + Quantity.kibibytes($1.memory) }
     }
 
     /// Calculate CPU utilization % against requests for a pod
     func cpuPercent(pod: K8sPod) -> Int? {
-        let totalRequest = pod.containers.reduce(0) { $0 + parseCPU($1.cpuRequest) }
-        guard totalRequest > 0 else { return nil }
-        return min(999, cpuMillis * 100 / totalRequest)
+        let totalRequest = pod.containers.reduce(0) { $0 + Quantity.millicores($1.cpuRequest) }
+        return Quantity.percent(cpuMillis, of: totalRequest).map { min(999, $0) }
     }
 
     /// Calculate Memory utilization % against requests for a pod
     func memPercent(pod: K8sPod) -> Int? {
-        let totalRequest = pod.containers.reduce(0) { $0 + parseMem($1.memRequest) }
-        guard totalRequest > 0 else { return nil }
-        return min(999, memoryKi * 100 / totalRequest)
+        let totalRequest = pod.containers.reduce(0) { $0 + Quantity.kibibytes($1.memRequest) }
+        return Quantity.percent(memoryKi, of: totalRequest).map { min(999, $0) }
     }
 
     /// CPU % against limits
     func cpuLimitPercent(pod: K8sPod) -> Int? {
-        let totalLimit = pod.containers.reduce(0) { $0 + parseCPU($1.cpuLimit) }
-        guard totalLimit > 0 else { return nil }
-        return min(999, cpuMillis * 100 / totalLimit)
+        let totalLimit = pod.containers.reduce(0) { $0 + Quantity.millicores($1.cpuLimit) }
+        return Quantity.percent(cpuMillis, of: totalLimit).map { min(999, $0) }
     }
 
     /// Memory % against limits
     func memLimitPercent(pod: K8sPod) -> Int? {
-        let totalLimit = pod.containers.reduce(0) { $0 + parseMem($1.memLimit) }
-        guard totalLimit > 0 else { return nil }
-        return min(999, memoryKi * 100 / totalLimit)
+        let totalLimit = pod.containers.reduce(0) { $0 + Quantity.kibibytes($1.memLimit) }
+        return Quantity.percent(memoryKi, of: totalLimit).map { min(999, $0) }
     }
 
-    private func parseCPU(_ s: String) -> Int {
-        if s.hasSuffix("n") { return (Int(s.dropLast()) ?? 0) / 1_000_000 }
-        if s.hasSuffix("u") { return (Int(s.dropLast()) ?? 0) / 1_000 }
-        if s.hasSuffix("m") { return Int(s.dropLast()) ?? 0 }
-        return (Int(s) ?? 0) * 1000
-    }
-
-    private func parseMem(_ s: String) -> Int {
-        if s.hasSuffix("Ki") { return Int(s.dropLast(2)) ?? 0 }
-        if s.hasSuffix("Mi") { return (Int(s.dropLast(2)) ?? 0) * 1024 }
-        if s.hasSuffix("Gi") { return (Int(s.dropLast(2)) ?? 0) * 1024 * 1024 }
-        if s.hasSuffix("k") { return (Int(s.dropLast()) ?? 0) }
-        if s.hasSuffix("M") { return (Int(s.dropLast()) ?? 0) * 1024 }
-        if s.hasSuffix("G") { return (Int(s.dropLast()) ?? 0) * 1024 * 1024 }
-        return (Int(s) ?? 0) / 1024
-    }
 }
 
 struct ContainerMetrics: Hashable {
@@ -696,6 +740,86 @@ actor K8sClient {
         guard connection.number == connectionNumber else { throw K8sError.clusterSwitched(writing: writing) }
     }
 
+    // MARK: Does the cluster answer?
+
+    /// What the requests on this connection say about the cluster. Any HTTP
+    /// answer counts as heard, a refusal (401, 403) or a missing kind (404) too.
+    enum Signs { case answering, quiet, failing }
+
+    /// When the cluster last answered at all, and last answered with anything
+    /// but a server error (5xx).
+    private var lastHeard = ContinuousClock.now
+    private var lastGood = ContinuousClock.now
+    /// When the newest request that got no answer had started. Its start, not its
+    /// end: one that gives up late must not outweigh an answer that came meanwhile.
+    private var lastUnanswered: ContinuousClock.Instant?
+    /// Raised by `giveUpWaiting`; a read from before that is not tried again.
+    private var givenUp = 0
+
+    private func noteAnswer(_ status: Int) {
+        lastHeard = .now
+        if status < 500 { lastGood = .now }
+    }
+
+    func signs(quietAfter limit: Duration) -> Signs {
+        if let lastUnanswered, lastUnanswered > lastHeard { return .failing }
+        return .now - lastHeard > limit ? .quiet : .answering
+    }
+
+    func hasAnswered(since moment: ContinuousClock.Instant) -> Bool { lastGood > moment }
+
+    enum ProbeResult { case answered, serverError, noAnswer }
+
+    /// Ask once for the version, with a short time limit. No token is sent and no
+    /// login helper is started, as a refusal is an answer too. A client certificate
+    /// from the kubeconfig is used for the connection as always. `fresh` leaves
+    /// connections behind that may have died without a word.
+    func probe(fresh: Bool, timeout: TimeInterval) async throws -> ProbeResult {
+        let connection = try currentConnection()
+        guard let url = URL(string: connection.serverURL + "/version") else { return .noAnswer }
+        if fresh {
+            await connection.session.flush()
+            try requireCurrent(connection)
+        }
+        guard (try? Self.requireProxied(connection.session)) != nil else { return .noAnswer }
+        let started = ContinuousClock.now
+        // A slow line can be busy with a long list: bytes that still arrive count.
+        let before = await Self.bytesReceived(connection.session)
+        try requireCurrent(connection)
+        var req = URLRequest(url: url)
+        req.timeoutInterval = timeout
+        let answer = try? await connection.session.data(for: req, delegate: connection.session.delegate as? URLSessionTaskDelegate)
+        try requireCurrent(connection)
+        guard (try? Self.requireProxied(connection.session)) != nil else { return .noAnswer }
+        if let http = answer?.1 as? HTTPURLResponse {
+            noteAnswer(http.statusCode)
+            return http.statusCode < 500 ? .answered : .serverError
+        }
+        let after = await Self.bytesReceived(connection.session)
+        try requireCurrent(connection)
+        if hasAnswered(since: started) { return .answered }
+        guard after.contains(where: { $0.value > before[$0.key] ?? 0 }) else { return .noAnswer }
+        noteAnswer(200)
+        return .answered
+    }
+
+    private static func bytesReceived(_ session: URLSession) async -> [Int: Int64] {
+        Dictionary(uniqueKeysWithValues: await session.allTasks.map { ($0.taskIdentifier, $0.countOfBytesReceived) })
+    }
+
+    /// Break off reads that still wait for a cluster that does not answer, so
+    /// that a refresh ends with its reason now. Never a write: it may have
+    /// arrived. Nor a stream, which goes on by itself when a paused cluster does.
+    func giveUpWaiting() async {
+        givenUp += 1
+        guard let session else { return }
+        for task in await session.allTasks {
+            guard let request = task.originalRequest, request.httpMethod == "GET",
+                  request.timeoutInterval == Self.readTimeout else { continue }
+            task.cancel()
+        }
+    }
+
     /// Break off everything on a session we are leaving, then release it.
     ///
     /// Not invalidated at once: a request that has passed its last check may be
@@ -723,6 +847,14 @@ actor K8sClient {
     private static let maxRetries = 3
     private static let baseRetryDelay: Double = 0.5
     private static let maxRetryDelay: Double = 8
+    /// How long a read may wait without a byte. The API server gives up after
+    /// 60 seconds itself. Streams and writes keep the session's long limit.
+    private static let readTimeout: TimeInterval = 90
+    /// A write through a proxy ends after this, as a proxy can stop to ask for a
+    /// password without a word from macOS. Three times what the API server gives
+    /// itself, so a slow write is not broken off. It is never sent again.
+    /// Shorter in tests.
+    nonisolated(unsafe) static var proxiedWriteTimeout: TimeInterval = 180
 
     /// Page size for list calls, and a ceiling on how many pages we'll follow so a
     /// pathological cluster can't spin this forever.
@@ -744,6 +876,9 @@ actor K8sClient {
         cachedExecToken = nil
         execRefreshTask = nil
         namespaceListRefused = false
+        lastHeard = .now
+        lastGood = .now
+        lastUnanswered = nil
 
         var cfg = try KubeConfig.load()
 
@@ -1227,8 +1362,8 @@ actor K8sClient {
         // Sum usage from metrics
         for item in metricsItems {
             if let usage = item["usage"] as? [String: String] {
-                totalCpuMillis += parseCPUValue(usage["cpu"] ?? "0")
-                totalMemKi += parseMemValue(usage["memory"] ?? "0")
+                totalCpuMillis += Quantity.millicores(usage["cpu"] ?? "0")
+                totalMemKi += Quantity.kibibytes(usage["memory"] ?? "0")
             }
         }
 
@@ -1236,13 +1371,13 @@ actor K8sClient {
         for item in nodeItems {
             if let status = item["status"] as? [String: Any],
                let alloc = status["allocatable"] as? [String: String] {
-                capacityCpuMillis += parseCPUValue(alloc["cpu"] ?? "0")
-                capacityMemKi += parseMemValue(alloc["memory"] ?? "0")
+                capacityCpuMillis += Quantity.millicores(alloc["cpu"] ?? "0")
+                capacityMemKi += Quantity.kibibytes(alloc["memory"] ?? "0")
             }
         }
 
-        let cpuPct = capacityCpuMillis > 0 ? totalCpuMillis * 100 / capacityCpuMillis : 0
-        let memPct = capacityMemKi > 0 ? totalMemKi * 100 / capacityMemKi : 0
+        let cpuPct = Quantity.percent(totalCpuMillis, of: capacityCpuMillis) ?? 0
+        let memPct = Quantity.percent(totalMemKi, of: capacityMemKi) ?? 0
 
         return (cpuPct, memPct, totalCpuMillis, capacityCpuMillis, totalMemKi, capacityMemKi)
     }
@@ -1253,23 +1388,6 @@ actor K8sClient {
         let major = json["major"] as? String ?? ""
         let minor = json["minor"] as? String ?? ""
         return "v\(major).\(minor)"
-    }
-
-    private func parseCPUValue(_ s: String) -> Int {
-        if s.hasSuffix("n") { return (Int(s.dropLast()) ?? 0) / 1_000_000 }
-        if s.hasSuffix("u") { return (Int(s.dropLast()) ?? 0) / 1_000 }
-        if s.hasSuffix("m") { return Int(s.dropLast()) ?? 0 }
-        return (Int(s) ?? 0) * 1000
-    }
-
-    private func parseMemValue(_ s: String) -> Int {
-        if s.hasSuffix("Ki") { return Int(s.dropLast(2)) ?? 0 }
-        if s.hasSuffix("Mi") { return (Int(s.dropLast(2)) ?? 0) * 1024 }
-        if s.hasSuffix("Gi") { return (Int(s.dropLast(2)) ?? 0) * 1024 * 1024 }
-        if s.hasSuffix("k") { return Int(s.dropLast()) ?? 0 }
-        if s.hasSuffix("M") { return (Int(s.dropLast()) ?? 0) * 1024 }
-        if s.hasSuffix("G") { return (Int(s.dropLast()) ?? 0) * 1024 * 1024 }
-        return (Int(s) ?? 0) / 1024
     }
 
     // MARK: - Services
@@ -1413,7 +1531,7 @@ actor K8sClient {
                 on: connection,
                 retries: 0
             )
-        } catch K8sError.networkError, K8sError.requestFailed(504, _) {
+        } catch K8sError.writeUnanswered {
             throw K8sError.jobStartUnanswered
         }
         let createdMeta = (try? parseJSON(created))?["metadata"] as? [String: Any]
@@ -1734,26 +1852,54 @@ actor K8sClient {
     ) async throws -> Data {
         var attempt = 0
         let connection = try pinned ?? currentConnection()
+        let round = givenUp
+        let writing = method != "GET"
 
         while true {
+            let started = ContinuousClock.now
             do {
                 try requireCurrent(connection)
                 let data = try await performRequest(path: path, method: method, body: body,
                                                     contentType: contentType, on: connection)
-                try requireCurrent(connection, writing: method != "GET")
+                try requireCurrent(connection, writing: writing)
+                noteAnswer(200)
                 return data
             } catch let error as K8sError {
                 // A switch breaks the request off, which looks like a network
                 // error. It is not one, and trying again would go elsewhere.
-                try requireCurrent(connection, writing: method != "GET")
-                guard attempt < retries,
+                try requireCurrent(connection, writing: writing)
+                if case .requestFailed(let status, _) = error { noteAnswer(status) }
+                guard attempt < retries, writing ? Self.mayRepeatWrite(after: error) : round == givenUp,
                       let delay = Self.retryDelay(for: error, attempt: attempt) else {
+                    // Broken off by a switch of namespace, or a closed window, is
+                    // no failure. Noted only now: one hiccup is none either.
+                    switch error {
+                    case .networkError, .notReached, .writeUnanswered(nil):
+                        guard !Task.isCancelled, round == givenUp else { break }
+                        lastUnanswered = max(lastUnanswered ?? started, started)
+                    case .requestFailed(500..., _) where writing:
+                        // A server or a gateway in between gave up; the write may be stored.
+                        throw K8sError.writeUnanswered(error.localizedDescription)
+                    default: break
+                    }
                     throw error
                 }
                 attempt += 1
                 try? await Task.sleep(for: .seconds(delay))
                 if Task.isCancelled { throw error }
             }
+        }
+    }
+
+    /// Only where it is certain that nothing was carried out: the connection was
+    /// never made, or the server turned the request away because of too many (429),
+    /// which it does before it looks at it. A lost answer, a timeout and every 5xx
+    /// leave it open. Sent twice, a save reads as someone else's change, and a new
+    /// object could be made twice.
+    static func mayRepeatWrite(after error: K8sError) -> Bool {
+        switch error {
+        case .notReached, .requestFailed(429, _): true
+        default: false
         }
     }
 
@@ -1774,10 +1920,10 @@ actor K8sClient {
             if code == 429 {
                 serverHint = Self.retryAfterSeconds(in: message)
             }
-        case .networkError:
+        case .networkError, .notReached:
             retryable = true
         case .noConfig, .noContext, .noCluster, .noUser, .contextMissing, .clusterSwitched,
-             .jobStartUnanswered, .configParse, .authFailed, .parseError:
+             .jobStartUnanswered, .writeUnanswered, .configParse, .authFailed, .parseError:
             retryable = false
         }
 
@@ -1835,8 +1981,13 @@ actor K8sClient {
 
         let proxy = (session.delegate as? K8sTLSDelegate)?.proxy
         // A proxy that starts to ask for a password mid-way is not reported by
-        // macOS; the request just waits. Streams keep the session's long limit.
-        if proxy != nil { req.timeoutInterval = 90 }
+        // macOS; the request just waits. So does one to a paused virtual machine.
+        let writing = method != "GET"
+        if !writing {
+            req.timeoutInterval = Self.readTimeout
+        } else if proxy != nil {
+            req.timeoutInterval = Self.proxiedWriteTimeout
+        }
 
         do {
             // Pass the delegate explicitly: the async `data(for:)` form does not
@@ -1850,7 +2001,9 @@ actor K8sClient {
             let (data, response) = try await session.data(
                 for: req,
                 delegate: session.delegate as? URLSessionTaskDelegate)
-            try Self.requireProxied(session)
+            do { try Self.requireProxied(session) } catch let e as K8sError where writing {
+                throw K8sError.writeUnanswered(e.localizedDescription)
+            }
             if let http = response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
                 // A 401 right after we failed to build a client identity is not a
                 // credentials problem the user can fix by re-reading their token —
@@ -1897,6 +2050,14 @@ actor K8sClient {
                 // having actually recorded a refusal, which nothing else sets.
                 if let refusal = tlsDelegate.handshakeRefusal {
                     throw K8sError.networkError("\(AppConstants.appName) closed the connection: \(refusal).")
+                }
+                if writing, Self.beforeSending.contains(ns.code) {
+                    throw K8sError.notReached((proxy.map { "Through the proxy \($0.label): " } ?? "")
+                                              + error.localizedDescription)
+                }
+                // The certificate is checked before anything is sent.
+                if writing, !(NSURLErrorClientCertificateRequired...NSURLErrorSecureConnectionFailed).contains(ns.code) {
+                    throw K8sError.writeUnanswered(nil)
                 }
                 guard ns.code == NSURLErrorSecureConnectionFailed else {
                     throw K8sError.networkError((proxy.map { "Through the proxy \($0.label): " } ?? "")
@@ -1948,9 +2109,12 @@ actor K8sClient {
                     )
                 }
             }
-            throw K8sError.networkError(error.localizedDescription)
+            throw writing ? K8sError.writeUnanswered(nil) : K8sError.networkError(error.localizedDescription)
         }
     }
+
+    /// These say that no connection was made, so no request left this Mac.
+    private static let beforeSending = [NSURLErrorCannotFindHost, NSURLErrorDNSLookupFailed, NSURLErrorCannotConnectToHost]
 
     /// Stop using a session that went past its proxy. `ClusterProxy.canCarry`
     /// refuses the addresses known to do that; this is for one it does not know.

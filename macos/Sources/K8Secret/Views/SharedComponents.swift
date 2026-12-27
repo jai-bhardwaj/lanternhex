@@ -14,15 +14,13 @@ struct StatusPill: View {
     let color: Color
     var pulses = false
 
-    @State private var dim = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
     var body: some View {
         HStack(spacing: 5) {
-            Circle()
-                .fill(color)
-                .frame(width: 5, height: 5)
-                .opacity(pulses && dim ? 0.35 : 1)
+            if pulses {
+                PulsingDot(color: color, size: 5, period: 0.9)
+            } else {
+                Circle().fill(color).frame(width: 5, height: 5)
+            }
             Text(text)
                 .font(.system(size: 10.5, weight: .semibold))
                 .lineLimit(1)
@@ -32,10 +30,6 @@ struct StatusPill: View {
         .padding(.horizontal, 8)
         .padding(.vertical, 2.5)
         .background(Theme.soft(color), in: Capsule())
-        .onAppear {
-            guard pulses, !reduceMotion else { return }
-            withAnimation(.easeInOut(duration: 0.9).repeatForever()) { dim = true }
-        }
         .accessibilityLabel(text)
     }
 }
@@ -119,6 +113,11 @@ struct StatCard: View {
     var suffix: String? = nil
     var mono = false
     var valueColor: Color? = nil
+    /// A value that must never be cut: it breaks into lines and the card grows.
+    var wraps = false
+
+    /// A long list of minutes has no spaces; it may also break after a comma.
+    private var shown: String { wraps ? value.replacingOccurrences(of: ",", with: ",\u{200B}") : value }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
@@ -129,7 +128,7 @@ struct StatCard: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.85)
             Spacer(minLength: 4)
-            (Text(value)
+            (Text(shown)
                 .font(.system(size: 19, weight: .bold, design: mono ? .monospaced : .default))
                 .foregroundStyle(valueColor ?? Theme.text)
              + Text(suffix ?? "")
@@ -137,19 +136,21 @@ struct StatCard: View {
                 .foregroundStyle(Theme.text3))
                 .kerning(-0.3)
                 .monospacedDigit()
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
+                .lineLimit(wraps ? nil : 1)
+                .minimumScaleFactor(wraps ? 1 : 0.7)
+                .fixedSize(horizontal: false, vertical: wraps)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 18)
         .padding(.vertical, 15)
-        .frame(height: Self.height)
+        .frame(minHeight: Self.height, maxHeight: wraps ? nil : Self.height)
         // No border: the prototype's stat is a raised pane on the canvas, and
         // a hairline around it turned it into a box.
         .background(Theme.raised, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         .shadow(color: .black.opacity(0.28), radius: 14, y: 8)
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(label): \(value)\(suffix ?? "")")
+        .rowPart("card \(label)")
     }
 }
 
@@ -174,40 +175,68 @@ struct PaneHeader<Trailing: View>: View {
     }
 
     @ViewBuilder
-    private var subtitleText: some View {
-        let text = Text(subtitle)
+    private func subtitleText(_ words: String) -> some View {
+        let text = Text(verbatim: words)
             .font(.system(size: 13))
             .lineLimit(1)
             .truncationMode(.middle)
         if let changeScope {
             ScopeSubtitleButton(label: text, action: changeScope)
+                .accessibilityLabel(subtitle)
         } else {
             text.foregroundStyle(Theme.text3)
         }
     }
 
+    /// "7 in all" where "7 in all namespaces" has no room beside the title.
+    private var shortSubtitle: String {
+        subtitle.hasSuffix(" in all namespaces") ? String(subtitle.dropLast(11)) : subtitle
+    }
+
     var body: some View {
         // The prototype's `.listhead`: the pane's name is a heading, not a
-        // label — 26px at medium weight, with the count beside it.
-        ViewThatFits(in: .horizontal) {
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
-                titleText
-                subtitleText
-                Spacer(minLength: 4)
-                trailing
+        // label, with the count beside it. Always one line of one height, so
+        // the filter field stands at the same place in every list.
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            titleText.fixedSize()
+            ViewThatFits(in: .horizontal) {
+                subtitleText(subtitle)
+                subtitleText(shortSubtitle)
             }
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(alignment: .firstTextBaseline, spacing: 10) {
-                    titleText
-                    Spacer(minLength: 4)
-                    trailing
-                }
-                subtitleText
-            }
+            .rowPart("subtitle")
+            .frame(maxWidth: .infinity, alignment: .leading)
+            trailing.fixedSize().rowPart("trailing")
         }
-        .padding(.horizontal, 18)
+        .frame(height: 32)
+        .listEdges()
         .padding(.top, 20)
         .padding(.bottom, 10)
+    }
+}
+
+/// Overview and Events: the title of the lists at the lists' height, and a line
+/// under it that says where one is.
+struct PageTitle: View {
+    let title: String
+    let subtitle: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title)
+                .font(.system(size: 26, weight: .medium))
+                .kerning(-0.39)
+                .foregroundStyle(Theme.text)
+                .fixedSize()
+                .rowPart("title")
+                .frame(height: 32)
+            Text(verbatim: subtitle)
+                .font(.system(size: 11.5))
+                .foregroundStyle(Theme.text2)
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .rowPart("subtitle")
+                .tip(subtitle)
+        }
     }
 }
 
@@ -257,13 +286,14 @@ struct FilterField: View {
                 RoundedRectangle(cornerRadius: 7)
                     .strokeBorder(focused ? accent : Theme.line, lineWidth: 1)
             )
+            .background { Color.clear.rowPart("filter") }
             .focused($focused)
             // Esc in the field clears it first, then leaves it — Finder's
             // and Mail's search behaviour.
             .onExitCommand {
                 if text.isEmpty { focused = false } else { text = "" }
             }
-            .padding(.horizontal, 16)
+            .listEdges()
             .padding(.bottom, 8)
             .motion(Motion.stateChange, value: focused)
             // ⌘F jumps into the list's filter, as in every Mac list app.
@@ -298,8 +328,8 @@ struct VNextRow: ViewModifier {
                     hovering = true
                 }
             }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 7)
+            .padding(.horizontal, ListMetrics.rowPadding)
+            .padding(.vertical, 9)
             .background {
                 // Prototype selection grammar: sel-row fill + theme-aware
                 // ring; hover is the recessed wash. Rounded 12 like the
@@ -340,8 +370,8 @@ struct FavouriteRow: ViewModifier {
     var inGutter = true
     @State private var hovering = false
 
-    /// Width the star slot takes in list rows; ListColumnHeader matches it.
-    static let gutter: CGFloat = 18
+    /// Width the star slot takes in list rows.
+    static let gutter: CGFloat = ListMetrics.lead
 
     func body(content: Content) -> some View {
         let starred = state.isFavourite(kind, namespace: namespace, name: name)
@@ -503,7 +533,7 @@ struct UnderlineTabBar<Tab: Hashable>: View {
             }
             Spacer()
         }
-        .padding(.horizontal, 20)
+        .padding(.horizontal, DetailMetrics.edge)
         .overlay(alignment: .bottom) { Theme.line.frame(height: 1) }
         .motion(Motion.stateChange, value: selection)
     }
@@ -528,6 +558,7 @@ struct UnderlineTabBar<Tab: Hashable>: View {
                         if isActive {
                             accent
                                 .frame(height: 2)
+                                .rowPart("tabLine")
                                 .matchedGeometryEffect(id: "underline", in: namespace)
                         }
                     }
@@ -563,6 +594,47 @@ struct ProgressRing: View {
     }
 }
 
+/// A name and its sentence on one line while both are whole, otherwise the
+/// sentence below the name. One copy of each, moved about: `ViewThatFits`
+/// measured both forms, and resizing a window with a banner took twice as long.
+struct NameAndSentence: Layout {
+    var gap: CGFloat = 8
+    var lineGap: CGFloat = 2
+
+    private func onOneLine(_ whole: [CGSize], width: CGFloat) -> Bool {
+        whole.map(\.width).reduce(0, +) + gap <= width + 0.5
+    }
+
+    /// Both sizes and whether they share a line.
+    private func arrange(_ subviews: Subviews, width: CGFloat) -> (sizes: [CGSize], oneLine: Bool) {
+        let whole = subviews.map { $0.sizeThatFits(.unspecified) }
+        if onOneLine(whole, width: width) { return (whole, true) }
+        let offered = ProposedViewSize(width: max(0, width), height: nil)
+        return (subviews.map { $0.sizeThatFits(offered) }, false)
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard subviews.count == 2 else { return .zero }
+        let (sizes, oneLine) = arrange(subviews, width: proposal.width ?? .infinity)
+        return oneLine
+            ? CGSize(width: sizes[0].width + gap + sizes[1].width, height: max(sizes[0].height, sizes[1].height))
+            : CGSize(width: max(sizes[0].width, sizes[1].width), height: sizes[0].height + lineGap + sizes[1].height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard subviews.count == 2 else { return }
+        // The width that was offered, not the one taken: the sentence is often
+        // narrower than its room, and would be broken anew.
+        let (sizes, oneLine) = arrange(subviews, width: proposal.width ?? bounds.width)
+        let second = oneLine
+            ? CGPoint(x: bounds.minX + sizes[0].width + gap, y: bounds.midY - sizes[1].height / 2)
+            : CGPoint(x: bounds.minX, y: bounds.minY + sizes[0].height + lineGap)
+        subviews[0].place(at: CGPoint(x: bounds.minX, y: oneLine ? bounds.midY - sizes[0].height / 2 : bounds.minY),
+                          proposal: ProposedViewSize(sizes[0]))
+        subviews[1].place(at: second, proposal: ProposedViewSize(sizes[1]))
+    }
+}
+
 /// "**api** rolling out — 197 of 300 replicas ready … 62%", to the prototype's
 /// `.banner` spec: accent ring, accent border, accent-soft fill.
 struct RolloutBanner: View {
@@ -578,31 +650,48 @@ struct RolloutBanner: View {
     var onDismiss: (() -> Void)? = nil
     @Environment(\.clusterAccent) private var clusterAccent
 
-    private var fraction: Double { total > 0 ? Double(ready) / Double(total) : 0 }
+    /// Between 0 and 1 always: while a deployment scales down, more pods are
+    /// ready than wanted, and the bar ran out of its row at "167%".
+    static func fraction(ready: Int, total: Int) -> Double {
+        total > 0 ? min(1, max(0, Double(ready) / Double(total))) : 0
+    }
+
+    private var fraction: Double { Self.fraction(ready: ready, total: total) }
     private var accent: Color { failure == nil && crashing == 0 ? clusterAccent : Theme.bad }
     private var crashText: String { "\(crashing) pod\(crashing == 1 ? "" : "s") crash-looping" }
+
+    private var sentence: String {
+        if let failure { return "Rollout failed, \(ready) of \(total) replicas ready. \(failure)" }
+        if crashing > 0 { return "\(crashText), \(ready) of \(total) replicas ready" }
+        return "Rolling out, \(ready) of \(total) replicas ready"
+    }
+
+    private var nameText: some View {
+        Text(verbatim: name).bold()
+            .lineLimit(1)
+            .truncationMode(.middle)
+            .tip(name)
+            .rowPart("rollout name")
+    }
+
+    private var sentenceText: some View {
+        Text(sentence).rowPart("rollout sentence")
+    }
 
     var body: some View {
         HStack(spacing: 10) {
             ProgressRing(fraction: fraction)
                 .environment(\.clusterAccent, accent)
 
-            Group {
-                if let failure {
-                    Text(name).bold() + Text(" rollout failed — \(ready) of \(total) replicas ready. \(failure)")
-                } else if crashing > 0 {
-                    Text(name).bold() + Text(" — \(crashText), \(ready) of \(total) replicas ready")
-                } else {
-                    Text(name).bold() + Text(" rolling out — \(ready) of \(total) replicas ready")
-                }
+            // Beside each other when both are whole; otherwise the sentence has
+            // its own lines. Only the name is ever cut.
+            NameAndSentence {
+                nameText
+                sentenceText
             }
             .font(.system(size: 12.5))
             .foregroundStyle(Theme.text)
-            .lineLimit(failure == nil ? 1 : 2)
-            .truncationMode(.middle)
-            .tip(failure ?? "")
-
-            Spacer(minLength: 8)
+            .frame(maxWidth: .infinity, alignment: .leading)
 
             Group {
                 if failure != nil {
@@ -617,6 +706,7 @@ struct RolloutBanner: View {
             .font(.system(size: 12.5, weight: .bold))
             .monospacedDigit()
             .foregroundStyle(accent)
+            .fixedSize()
 
             if let onDismiss {
                 Button(action: onDismiss) {
@@ -646,33 +736,6 @@ struct RolloutBanner: View {
     }
 }
 
-/// The prototype's `.cols`: a muted header over a grid list, so the numbers
-/// beside a name are labelled rather than guessed at.
-struct ListColumnHeader: View {
-    let columns: [(String, CGFloat?)]
-
-    var body: some View {
-        HStack(spacing: 8) {
-            ForEach(Array(columns.enumerated()), id: \.offset) { _, column in
-                if let width = column.1 {
-                    Text(column.0.uppercased())
-                        .frame(width: width, alignment: .trailing)
-                } else {
-                    Text(column.0.uppercased())
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-            }
-        }
-        .font(.system(size: 10, weight: .semibold))
-        .kerning(0.8)
-        .foregroundStyle(Theme.text3)
-        .padding(.horizontal, 16)
-        // Rows start after the favourite star's slot; keep NAME over the names.
-        .padding(.leading, FavouriteRow.gutter)
-        .padding(.bottom, 6)
-    }
-}
-
 // MARK: - Detail chrome (the prototype's breadcrumb + SPEC grammar)
 
 /// The line above every detail pane: `ctx / namespace / type` — where am I,
@@ -686,36 +749,61 @@ struct DetailBreadcrumb: View {
     var namespace: String? = nil
 
     var body: some View {
+        let scope = namespace ?? (state.allNamespaces ? "all" : (state.selectedNamespace?.name ?? "—"))
         HStack(spacing: 5) {
             Text(state.context)
-            Text("/").foregroundStyle(Theme.text3)
-            Text(namespace ?? (state.allNamespaces ? "all" : (state.selectedNamespace?.name ?? "—")))
-            Text("/").foregroundStyle(Theme.text3)
-            Text(type)
+            Text("/").fixedSize()
+            Text(scope)
+            Text("/").fixedSize()
+            Text(type).fixedSize()
         }
         .font(.system(size: 11))
         .foregroundStyle(Theme.text3)
         .lineLimit(1)
+        .truncationMode(.middle)
+        .tip("\(state.context) / \(scope) / \(type)")
     }
 }
 
 /// The prototype's SPEC/PLACEMENT row: muted label column, mono value.
 struct KVDetailRow: View {
+    static let labelWidth: CGFloat = 170
     let label: String
     let value: String
+    /// For numbers, addresses and versions: "…500m" read as another number, so
+    /// they go on below instead of being cut. Names are cut in the middle.
+    var whole = false
+
+    /// The two halves of "requests / limits" and of "x% of request, y% of
+    /// limit" each start a line of their own when they do not fit on one.
+    static func inLines(_ value: String) -> String {
+        value.replacingOccurrences(of: "  /  ", with: "  /\n")
+            .replacingOccurrences(of: ", ", with: ",\n")
+            .replacingOccurrences(of: " per pod", with: " per\u{A0}pod")
+    }
+
+    @ViewBuilder private var valueText: some View {
+        if whole {
+            ViewThatFits(in: .horizontal) {
+                Text(value).lineLimit(1)
+                Text(Self.inLines(value)).lineLimit(nil).fixedSize(horizontal: false, vertical: true)
+            }
+        } else {
+            Text(value).lineLimit(1).truncationMode(.middle)
+        }
+    }
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
             Text(label)
                 .font(.system(size: 12.5))
                 .foregroundStyle(Theme.text3)
-                .frame(width: 170, alignment: .leading)
-            Text(value)
+                .frame(width: Self.labelWidth, alignment: .leading)
+            valueText
                 .font(.system(size: 12.5, design: .monospaced))
                 .foregroundStyle(Theme.text)
-                .lineLimit(1)
-                .truncationMode(.middle)
                 .textSelection(.enabled)
+                .rowPart("value \(label)")
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(.vertical, 3.5)
@@ -747,7 +835,7 @@ extension View {
     /// One rule for every resource name in a list, menu or row: wrap onto a
     /// second line rather than cut (Kubernetes names break cleanly at their
     /// hyphens), cut in the middle only past two lines, and always show the
-    /// whole name on hover. Detail headers use `fullName()` instead.
+    /// whole name on hover. Detail headers use `detailName()` instead.
     func resourceName(_ name: String, lines: Int = 2) -> some View {
         self
             .lineLimit(lines)
@@ -755,13 +843,169 @@ extension View {
             .fixedSize(horizontal: false, vertical: true)
             .tip(name)
     }
+}
 
-    /// A selected resource's name in its detail header: always in full,
-    /// wrapping as needed, and selectable for copying.
-    func fullName() -> some View {
+extension View {
+    /// The name of a cluster where one is chosen: whole, on as many lines as it
+    /// needs. Two clusters may differ only in the middle, and cut there they
+    /// read the same.
+    func wholeClusterName(_ name: String) -> some View {
         self
             .lineLimit(nil)
+            .multilineTextAlignment(.leading)
             .fixedSize(horizontal: false, vertical: true)
-            .textSelection(.enabled)
+            .rowPart("cluster \(name)")
+            .tip(name)
+    }
+}
+
+/// The middle of a panel: as tall as its content while there is room, and
+/// scrolling when there is not, so the title above it and the buttons below it
+/// always stay in sight.
+struct FitOrScroll<Content: View>: View {
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        ViewThatFits(in: .vertical) {
+            content
+            FadingScroll { content }
+        }
+    }
+}
+
+/// Scrolls up and down. An always-shown scroll bar takes no width from the
+/// content: it stands in the free margin at the right, so the content keeps in
+/// line with what is above it and does not move when it grows.
+struct SteadyScroll<Content: View>: View {
+    /// Where the margin is: inside the content, or beside this view.
+    var marginOutside = false
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        GeometryReader { view in
+            ScrollView {
+                content
+                    .frame(width: view.size.width)
+                    .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+            }
+            .frame(width: view.size.width + (marginOutside ? ListMetrics.scroller : 0))
+        }
+    }
+}
+
+private struct HiddenBelow: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
+}
+
+/// Scrolls, and fades out over the last 24 while there is more below. Text cut
+/// exactly between two lines looked as if it ended there.
+struct FadingScroll<Content: View>: View {
+    @ViewBuilder let content: Content
+    static var fade: CGFloat { 24 }
+    @State private var more = true
+
+    /// How much is hidden under the lower edge; a rounding error is nothing.
+    static func hasMore(_ below: CGFloat) -> Bool { below > 1 }
+
+    var body: some View {
+        GeometryReader { view in
+            SteadyScroll(marginOutside: true) {
+                content.background {
+                    GeometryReader { all in
+                        Color.clear.preference(key: HiddenBelow.self,
+                                               value: all.frame(in: .named("fading scroll")).maxY - view.size.height)
+                    }
+                }
+            }
+            .coordinateSpace(name: "fading scroll")
+            .onPreferenceChange(HiddenBelow.self) { more = Self.hasMore($0) }
+            .mask {
+                VStack(spacing: 0) {
+                    Color.black
+                    LinearGradient(colors: [.black, more ? .clear : .black], startPoint: .top, endPoint: .bottom)
+                        .frame(height: Self.fade)
+                }
+                // The bar stands beside the content and must stay visible.
+                .padding(.trailing, -ListMetrics.scroller)
+            }
+        }
+    }
+}
+
+/// A detail pane with nothing chosen: in the middle of the pane, in one
+/// wording for every kind.
+struct NothingSelected: View {
+    let type: ResourceType
+
+    static func title(_ type: ResourceType) -> String {
+        switch type {
+        case .deployments: "Select a deployment"
+        case .pods: "Select a pod"
+        case .cronjobs: "Select a CronJob"
+        case .services: "Select a service"
+        case .ingresses: "Select an ingress"
+        case .secrets: "Select a secret"
+        case .configmaps: "Select a ConfigMap"
+        }
+    }
+
+    var body: some View {
+        ContentUnavailableView {
+            Label(Self.title(type), systemImage: type.icon)
+        } description: {
+            Text("Choose one from the list to see its details.")
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .rowPart("nothing selected")
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+// MARK: - Small windows
+
+extension EnvironmentValues {
+    /// Height below the toolbar of the window a small window opens over.
+    @Entry var windowHeight: CGFloat = .infinity
+}
+
+extension View {
+    /// The title of a small window: the system's font, never fixed-width, one
+    /// line. A long name in it is cut in the middle and whole on hover.
+    func sheetTitle(_ full: String) -> some View {
+        font(.system(size: 15, weight: .semibold))
+            .foregroundStyle(Theme.text)
+            .lineLimit(1)
+            .truncationMode(.middle)
+            .tip(full)
+            .rowPart("sheet title")
+    }
+
+    /// The frame every small window has: its width, never higher than the
+    /// window behind it less 40, on that window's canvas.
+    func sheetFrame(width: CGFloat, padding: CGFloat = 24) -> some View {
+        modifier(SheetFrame(width: width, padding: padding))
+    }
+}
+
+private struct SheetFrame: ViewModifier {
+    let width: CGFloat
+    let padding: CGFloat
+    @Environment(AppState.self) private var state
+    @Environment(\.windowHeight) private var windowHeight
+
+    func body(content: Content) -> some View {
+        content
+            .padding(padding)
+            .frame(width: width)
+            .frame(maxHeight: SheetFrame.greatest(windowHeight))
+            // Sheets wear the window's canvas like every other panel, not the
+            // system's grey.
+            .background(Theme.CanvasBackground(tint: state.clusterTint, hero: false))
+            .background { Color.clear.rowPart("sheet") }
+    }
+
+    static func greatest(_ windowHeight: CGFloat) -> CGFloat {
+        windowHeight.isFinite && windowHeight > 0 ? max(200, windowHeight - 40) : .infinity
     }
 }

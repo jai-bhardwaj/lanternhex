@@ -209,8 +209,12 @@ struct ClusterProxy: Equatable, Sendable {
                 + (username == nil ? "asks for a name and password, and proxy-url has none."
                                    : "did not accept the name and password in proxy-url."))
         case .status(let code):
+            // Some proxies say 401 to a wrong password. The tunnel does not exist
+            // yet, so this can't be the cluster's 401.
+            let hint = code != 401 ? "" : username == nil ? " It may want a name and password, and proxy-url has none."
+                : " Check the name and password in proxy-url."
             throw K8sError.networkError("The proxy \(label) (proxy-url in your kubeconfig) refused to connect to \(target) "
-                                        + "(HTTP \(code)).")
+                                        + "(HTTP \(code)).\(hint)")
         case .failure(let message): throw K8sError.networkError(message)
         }
     }

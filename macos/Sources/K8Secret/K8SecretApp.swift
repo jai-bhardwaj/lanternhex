@@ -213,6 +213,38 @@ struct WindowCommands: Commands {
     }
 }
 
+/// Tells when the window around it is shown and when it closes. SwiftUI does not:
+/// after a click on the red button its `.task` goes on and `.onDisappear` stays
+/// silent, as it keeps the closed window's views.
+struct WindowLife: NSViewRepresentable {
+    let shown: () -> Void, closed: () -> Void
+
+    final class Probe: NSView {
+        var shown: () -> Void = {}, closed: () -> Void = {}
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            let center = NotificationCenter.default
+            center.removeObserver(self)
+            guard let window else { return closed() }
+            center.addObserver(self, selector: #selector(willClose), name: NSWindow.willCloseNotification, object: window)
+            for name in [NSWindow.didBecomeKeyNotification, NSWindow.didChangeOcclusionStateNotification] {
+                center.addObserver(self, selector: #selector(maybeShown), name: name, object: window)
+            }
+            shown()
+        }
+        @objc private func willClose() { closed() }
+        @objc private func maybeShown() { if window?.isVisible == true { shown() } }
+    }
+
+    func makeNSView(context: Context) -> Probe {
+        let probe = Probe()
+        (probe.shown, probe.closed) = (shown, closed)
+        return probe
+    }
+    func updateNSView(_ probe: Probe, context: Context) {}
+}
+
 /// Each window owns its own AppState, so multiple windows = multiple independent clusters.
 struct ClusterWindow: View {
     let initialContext: String?
@@ -234,6 +266,7 @@ struct ClusterWindow: View {
             .focusedSceneValue(\.clusterState, state)
             .navigationTitle(windowTitle)
             .background(WindowConfigurator())
+            .background(WindowLife(shown: { state.windowShown() }, closed: { state.windowClosed() }))
             .task {
                 // Debug-only (same contract as UITestTour): surface the ⌘N
                 // launcher so it can be screenshot-verified without input.

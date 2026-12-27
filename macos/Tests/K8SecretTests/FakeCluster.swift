@@ -15,21 +15,50 @@ final class FakeCluster: @unchecked Sendable {
         case late(Double, [String: Any])
     }
 
-    struct Request { let method: String; let path: String; let authorization: String? }
+    struct Request {
+        let method: String, path: String, authorization: String?, watching: Bool
+        let at = Date()
+    }
 
-    private let listener: NWListener
+    private var listener: NWListener!
+    private let port: NWEndpoint.Port
+    private var frozen = false
+    private var held: [() -> Void] = []
     private let queue = DispatchQueue(label: "fake-cluster")
     private var seen: [Request] = []
     private var open: [NWConnection] = []
     private let answer: (String, String) -> Reply
     /// Lists are answered, but watching them is refused.
     var refusesWatch = false
+    /// Watches stay open this long and then end the normal way, as a real
+    /// server's do. Without it they end at once.
+    var watchLasts: Double?
+
+    /// Followed logs stay open and get a line now and then, until the client goes.
+    private var following: Set<ObjectIdentifier> = []
+    var openLogStreams: Int { queue.sync { following.count } }
 
     /// `answer` gets the method and the path without its query.
     init(_ answer: @escaping (String, String) -> Reply) throws {
         self.answer = answer
+        // A free port, kept for the life of this cluster so that it can come back on it.
+        let probe = socket(AF_INET, SOCK_STREAM, 0)
+        var address = sockaddr_in(sin_len: 16, sin_family: sa_family_t(AF_INET), sin_port: 0,
+                                  sin_addr: in_addr(s_addr: inet_addr("127.0.0.1")), sin_zero: (0, 0, 0, 0, 0, 0, 0, 0))
+        var size = socklen_t(16)
+        withUnsafeMutablePointer(to: &address) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { _ = bind(probe, $0, size); _ = getsockname(probe, $0, &size) }
+        }
+        close(probe)
+        port = NWEndpoint.Port(rawValue: UInt16(bigEndian: address.sin_port))!
+        try start()
+    }
+
+    /// Listen, also again after `stop()`, on the same port.
+    func start() throws {
         let parameters = NWParameters.tcp
-        parameters.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: .any)
+        parameters.allowLocalEndpointReuse = true
+        parameters.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: port)
         listener = try NWListener(using: parameters)
         let ready = DispatchSemaphore(value: 0)
         listener.stateUpdateHandler = { if case .ready = $0 { ready.signal() } }
@@ -45,19 +74,31 @@ final class FakeCluster: @unchecked Sendable {
         }
     }
 
-    var server: String { "http://127.0.0.1:\(listener.port!.rawValue)" }
+    /// Like a paused virtual machine: connections stay open and requests are
+    /// taken, but nothing is answered until `thaw()`.
+    func freeze() { queue.sync { frozen = true } }
+    func thaw() { queue.sync { frozen = false; held.forEach { $0() }; held = [] } }
+
+    var server: String { "http://127.0.0.1:\(port.rawValue)" }
     var requests: [Request] { queue.sync { seen } }
     var paths: [String] { requests.map(\.path) }
     var writes: [Request] { requests.filter { $0.method != "GET" } }
 
+    /// Returns once nothing is accepted any more.
     func stop() {
-        listener.cancel()
-        queue.sync { open.forEach { $0.cancel() }; open = [] }
+        if case .cancelled = listener.state {} else {
+            let gone = DispatchSemaphore(value: 0)
+            listener.stateUpdateHandler = { if case .cancelled = $0 { gone.signal() } }
+            listener.cancel()
+            _ = gone.wait(timeout: .now() + 5)
+        }
+        queue.sync { open.forEach { $0.cancel() }; open = []; held = []; frozen = false }
     }
 
     private func read(_ connection: NWConnection, _ buffer: Data) {
         connection.receive(minimumIncompleteLength: 1, maximumLength: 1 << 20) { [weak self] data, _, done, error in
-            guard let self, let data, error == nil else { return }
+            guard let self else { return }
+            guard let data, error == nil else { self.following.remove(ObjectIdentifier(connection)); return }
             var buffer = buffer + data
             if let end = buffer.range(of: Data("\r\n\r\n".utf8)) {
                 let lines = String(decoding: buffer[..<end.lowerBound], as: UTF8.self).components(separatedBy: "\r\n")
@@ -70,12 +111,38 @@ final class FakeCluster: @unchecked Sendable {
                     buffer = Data(buffer[end.upperBound...].dropFirst(length))
                     let words = lines[0].split(separator: " ").map(String.init)
                     let path = words[1].components(separatedBy: "?")[0]
-                    self.seen.append(Request(method: words[0], path: path, authorization: header("authorization")))
-                    let refused = self.refusesWatch && words[1].contains("watch=true")
-                    self.reply(refused ? Self.forbidden : self.answer(words[0], path), on: connection)
+                    self.seen.append(Request(method: words[0], path: path, authorization: header("authorization"),
+                                             watching: words[1].contains("watch=true")))
+                    let watching = words[1].contains("watch=true")
+                    let answer = { [weak self] in
+                        guard let self else { return }
+                        if words[1].contains("follow=true") { return self.follow(on: connection) }
+                        if watching, !self.refusesWatch, let lasts = self.watchLasts {
+                            return self.watch(for: lasts, on: connection)
+                        }
+                        self.reply(self.refusesWatch && watching ? Self.forbidden : self.answer(words[0], path), on: connection)
+                    }
+                    if self.frozen { self.held.append(answer) } else { answer() }
                 }
             }
             if !done { self.read(connection, buffer) }
+        }
+    }
+
+    private func follow(on connection: NWConnection) {
+        following.insert(ObjectIdentifier(connection))
+        let line = String(repeating: "x", count: 1023)      // macOS holds a few bytes back
+        connection.send(content: Data("HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nTransfer-Encoding: chunked\r\n\r\n400\r\n\(line)\n\r\n".utf8),
+                        completion: .contentProcessed { _ in })
+    }
+
+    private func watch(for seconds: Double, on connection: NWConnection) {
+        let bookmark = #"{"type":"BOOKMARK","object":{"metadata":{"resourceVersion":"2"}}}"# + "\n"
+        let head = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nTransfer-Encoding: chunked\r\n\r\n"
+        connection.send(content: Data((head + String(bookmark.utf8.count, radix: 16) + "\r\n" + bookmark + "\r\n").utf8),
+                        completion: .contentProcessed { _ in })
+        queue.asyncAfter(deadline: .now() + seconds) {
+            connection.send(content: Data("0\r\n\r\n".utf8), completion: .contentProcessed { _ in })
         }
     }
 

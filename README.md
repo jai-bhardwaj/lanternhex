@@ -94,7 +94,7 @@ Homebrew:
 brew install --cask jai-bhardwaj/tap/lanternhex
 ```
 
-If you have the old Homebrew entry, `k8secret`, move to the new one with `brew update && brew upgrade --cask jai-bhardwaj/tap/lanternhex`. The full name is needed once, because Homebrew asks you to trust the new entry.
+If you have the old Homebrew entry, `k8secret`, move to the new one with `brew update && brew upgrade --cask jai-bhardwaj/tap/lanternhex`. A plain `brew upgrade` may leave the old version in place without a word. If the app has already updated itself, its file keeps the name K8Secret.app until the next version comes through Homebrew.
 
 Or grab the `.dmg` manually from the [latest GitHub release](https://github.com/jai-bhardwaj/lanternhex/releases/latest), or look up the version + URL via the [release manifest](https://raw.githubusercontent.com/jai-bhardwaj/lanternhex/main/release/latest.json).
 
@@ -175,7 +175,7 @@ To make a complete app from it:
 APP="$HOME/Applications/Lanternhex.app"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$(swift build -c release --show-bin-path)/K8Secret" "$APP/Contents/MacOS/k8secret"
-sed -e 's/__VERSION__/0.7.4/g' -e 's/__NAME__/Lanternhex/g' release/Info.plist.template > "$APP/Contents/Info.plist"
+sed -e 's/__VERSION__/0.7.5/g' -e 's/__NAME__/Lanternhex/g' release/Info.plist.template > "$APP/Contents/Info.plist"
 cp release/AppIcon.icns "$APP/Contents/Resources/"
 codesign --force --sign - "$APP"
 ```

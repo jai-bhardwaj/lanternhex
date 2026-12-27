@@ -98,18 +98,44 @@ final class LogStreamState {
         self.id = id
     }
 
+    /// Counts starts and stops: a start that was still connecting when it was
+    /// stopped must not open streams after that.
+    private var turn = 0
+    private var startTask: Task<Void, Never>?
+    /// Read when the window is shown next: at first, and again if it was reading
+    /// when it closed. A stream that was paused or has ended stays so.
+    private var readsWhenShown = true
+
+    /// May be called again while the window is open.
+    func windowShown() {
+        guard readsWhenShown else { return }
+        readsWhenShown = false
+        clear()     // the newest lines come again
+        startTask = Task { [weak self] in await self?.start() }
+    }
+
+    func windowClosed() {
+        if isStreaming { readsWhenShown = true }
+        stop()
+    }
+
     func start() async {
         guard !isStreaming else { return }
         isStreaming = true
         error = nil
+        turn += 1
+        let mine = turn
 
         do {
             _ = try await client.connect(context: id.context)
         } catch {
+            guard mine == turn else { return }
             self.error = "Connection failed: \(error.localizedDescription)"
             isStreaming = false
             return
         }
+
+        guard mine == turn else { return }
 
         if id.isMultiPod {
             // Multi-pod streaming (deployment-level)
@@ -172,6 +198,8 @@ final class LogStreamState {
     }
 
     func stop() {
+        turn += 1
+        startTask?.cancel()
         for task in streamTasks { task.cancel() }
         streamTasks.removeAll()
         isStreaming = false

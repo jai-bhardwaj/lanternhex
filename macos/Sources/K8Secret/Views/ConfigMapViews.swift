@@ -23,36 +23,14 @@ struct ConfigMapsListView: View {
         }
         FilterField(prompt: "Filter configmaps…", text: $state.configMapSearch)
         List(state.filteredConfigMaps) { cm in
-            HStack(spacing: 8) {
-                // Namespace under the name, as in Secrets and Services; side
-                // by side they cut each other to "extensi…tication kube-sys…".
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(verbatim: ResourceNameText.wrappable(cm.name))
-                        .font(.system(size: 12.5, weight: .semibold))
-                        .resourceName(cm.name)
-                    if state.allNamespaces { NamespaceBadge(name: cm.namespace).fixedSize() }
-                }
-                .layoutPriority(1)  // the name claims the row width first
-                Spacer(minLength: 4)
-                Text("\(cm.dataCount)")
-                    .font(.system(size: 11))
-                    .foregroundStyle(Theme.text2)
-                    .monospacedDigit()
-                    .fixedSize()
-                Text(cm.age)
-                    .font(.system(size: 11))
-                    .foregroundStyle(Theme.text3)
-                    .monospacedDigit()
-                    .fixedSize()
-            }
-            .padding(.vertical, 3)
+            KeyCountRow(name: cm.name, namespace: state.allNamespaces ? cm.namespace : nil,
+                        keys: cm.dataCount, age: cm.age)
             .favouriteRow(.configmap, namespace: cm.namespace, name: cm.name)
             .vnextRow(isSelected: state.selectedConfigMap?.id == cm.id)
             .onTapGesture { state.selectedConfigMap = cm }
-            .listRowBackground(Color.clear)
-            .listRowSeparatorTint(Theme.line)
-            .listRowInsets(EdgeInsets(top: 0, leading: 8, bottom: 0, trailing: 8))
+            .resourceListRow()
         }
+        .id(state.listIdentity(isEmpty: state.filteredConfigMaps.isEmpty))
         .vnextKeyboardSelection(items: state.filteredConfigMaps, selection: $state.selectedConfigMap)
         .overlay {
             if state.isInitialLoad {
@@ -101,9 +79,8 @@ struct ConfigMapsListView: View {
 
     private var newConfigMapSheet: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("New configmap in \(state.selectedNamespace?.name ?? "—")")
-                .font(.system(size: 15, weight: .bold))
-                .foregroundStyle(Theme.text)
+            Text("New ConfigMap in \(state.selectedNamespace?.name ?? "—")")
+                .sheetTitle("New ConfigMap in \(state.selectedNamespace?.name ?? "—")")
             TextField("name", text: $newName)
                 .textFieldStyle(.roundedBorder)
                 .font(.system(size: 12.5, design: .monospaced))
@@ -127,9 +104,7 @@ struct ConfigMapsListView: View {
                     .disabled(!canCreate)
             }
         }
-        .padding(20)
-        .frame(minWidth: 420)
-        .background(Theme.CanvasBackground(tint: state.clusterTint, hero: false))
+        .sheetFrame(width: 460, padding: 20)
     }
 
     private func create() {
@@ -187,13 +162,13 @@ struct ConfigMapDetailView: View {
                         Label("Empty ConfigMap", systemImage: "slider.horizontal.3")
                     } description: { Text("No keys yet.") }
                 } else {
-                    List(state.configMapData) { kv in
-                        row(cm, kv)
-                            .listRowBackground(Color.clear)
-                            .listRowSeparatorTint(Theme.line)
+                    SteadyScroll {
+                        LazyVStack(spacing: 1) {
+                            ForEach(state.configMapData) { row(cm, $0) }
+                        }
+                        .padding(.horizontal, DetailMetrics.edge)
+                        .padding(.bottom, 12)
                     }
-                    .listStyle(.plain)
-                    .scrollContentBackground(.hidden)
                 }
             }
             .navigationTitle(cm.name)
@@ -215,11 +190,7 @@ struct ConfigMapDetailView: View {
                     .tooltipHost()
             }
         } else {
-            ContentUnavailableView {
-                Label("No ConfigMap Selected", systemImage: "slider.horizontal.3")
-            } description: {
-                Text("Choose a configmap to view and edit its data.")
-            }
+            NothingSelected(type: .configmaps)
         }
     }
 
@@ -230,18 +201,12 @@ struct ConfigMapDetailView: View {
     }
 
     private func header(_ cm: K8sConfigMap) -> some View {
-        HStack(spacing: 10) {
-            VStack(alignment: .leading, spacing: 2) {
-                DetailBreadcrumb(type: "configmaps", namespace: cm.namespace)
-                    .padding(.bottom, 2)
-                Text(verbatim: cm.name)
-                    .font(.system(size: 15, weight: .bold, design: .monospaced))
-                    .fullName()
-                Text("\(keyCount) · ConfigMap · created \(cm.age) ago")
-                    .font(.system(size: 11))
-                    .foregroundStyle(Theme.text3)
-            }
-            Spacer()
+        DetailHeader(type: "configmaps", namespace: cm.namespace, name: cm.name) {
+            Text("\(keyCount) · ConfigMap · created \(cm.age) ago")
+                .font(.system(size: 11.5))
+                .foregroundStyle(Theme.text3)
+                .lineLimit(1)
+        } actions: {
             // Same labels, icons and shortcut as the secret pane's actions.
             Button { addingKey = true } label: { Label("Add Key", systemImage: "plus") }
                 .buttonStyle(Theme.SoftPill())
@@ -253,8 +218,7 @@ struct ConfigMapDetailView: View {
                 .tip("Export every key as a .env file")
                 .disabled(state.configMapData.isEmpty)
         }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 14)
+        .padding(.bottom, 6)
     }
 
     private var keyExists: Bool {
@@ -264,9 +228,7 @@ struct ConfigMapDetailView: View {
 
     private func addKeySheet(_ cm: K8sConfigMap) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Add key to \(cm.name)")
-                .font(.system(size: 15, weight: .bold))
-                .foregroundStyle(Theme.text)
+            Text("Add key to \(cm.name)").sheetTitle("Add key to \(cm.name)")
             TextField("KEY_NAME", text: $newKey)
                 .textFieldStyle(.roundedBorder)
                 .font(.system(size: 12.5, design: .monospaced))
@@ -280,6 +242,7 @@ struct ConfigMapDetailView: View {
                 Text("\(newKey.trimmingCharacters(in: .whitespaces)) already exists. Edit it from its row instead.")
                     .font(.system(size: 11))
                     .foregroundStyle(Theme.bad)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             HStack {
                 Spacer()
@@ -304,51 +267,60 @@ struct ConfigMapDetailView: View {
                 .disabled(newKey.trimmingCharacters(in: .whitespaces).isEmpty || keyExists)
             }
         }
-        .padding(20)
-        .frame(minWidth: 420)
-        .background(Theme.CanvasBackground(tint: state.clusterTint, hero: false))
+        .sheetFrame(width: 460, padding: 20)
     }
 
+    /// The row of the Secret screen: one height for every key, and a line under
+    /// each of them that ends where the row ends.
     private func row(_ cm: K8sConfigMap, _ kv: K8sKeyValue) -> some View {
-        HStack(spacing: 10) {
-            Text(verbatim: ResourceNameText.wrappable(kv.key))
-                .font(.system(size: 12, weight: .semibold, design: .monospaced))
-                .resourceName(kv.key)
-                .frame(minWidth: 120, maxWidth: 220, alignment: .leading)
+        KVColumns {
+            Text(verbatim: kv.key)
+                .font(.system(size: 12.5, weight: .semibold, design: .monospaced))
+                .foregroundStyle(Theme.text)
+                .resourceName(kv.key, lines: 1)
+                .frame(maxWidth: .infinity, alignment: .leading)
             Text(kv.value)
-                .font(.system(size: 11, design: .monospaced))
+                .font(.system(size: 12, design: .monospaced))
                 .foregroundStyle(Theme.text2)
-                .resourceName(kv.value)
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .tip(kv.value)
                 .textSelection(.enabled)
-            Spacer(minLength: 4)
-            Button {
-                SecretPasteboard.copyPlain(kv.value)
-                state.showToast("\(kv.key) copied")
-            } label: { Image(systemName: "doc.on.doc") }
-                .buttonStyle(.borderless)
-                .tip("Copy value of \(kv.key)")
-            Button {
-                editValue = kv.value
-                editingKey = kv
-            } label: { Image(systemName: "pencil") }
-                .buttonStyle(.borderless)
-                .tip("Edit \(kv.key)")
-            Button {
-                deleteKey(cm, kv)
-            } label: { Image(systemName: "xmark") }
-                .buttonStyle(.borderless)
-                .tip("Delete \(kv.key)")
+                .frame(maxWidth: .infinity, alignment: .leading)
+            HStack(spacing: 0) {
+                icon("doc.on.doc", "Copy value of \(kv.key)") {
+                    SecretPasteboard.copyPlain(kv.value)
+                    state.showToast("\(kv.key) copied")
+                }
+                icon("pencil", "Edit \(kv.key)") {
+                    editValue = kv.value
+                    editingKey = kv
+                }
+                icon("trash", "Delete \(kv.key)") { deleteKey(cm, kv) }
+            }
         }
-        .padding(.vertical, 3)
+        .padding(.vertical, 9)
+        .overlay(alignment: .bottom) { Theme.line.frame(height: 1).rowPart("line \(kv.key)") }
+        .background { Color.clear.rowPart("row \(kv.key)") }
+    }
+
+    private func icon(_ name: String, _ label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) { Image(systemName: name) }
+            .buttonStyle(IconButtonStyle(color: Theme.text2))
+            .frame(width: 28)
+            .tip(label)
+            .accessibilityLabel(label)
     }
 
     private func editSheet(_ cm: K8sConfigMap, _ kv: K8sKeyValue) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Edit \(kv.key)").font(.system(size: 13, weight: .semibold))
+            Text("Edit \(kv.key)").sheetTitle("Edit \(kv.key)")
             TextEditor(text: $editValue)
                 .font(.system(size: 12.5, design: .monospaced))
-                .frame(minHeight: 100)
-                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(.separator))
+                .frame(minHeight: 60, idealHeight: 160)
+                .padding(4)
+                .background(.quaternary, in: RoundedRectangle(cornerRadius: 6))
+                .scrollContentBackground(.hidden)
             HStack {
                 Spacer()
                 Button("Cancel") { editingKey = nil }
@@ -378,9 +350,7 @@ struct ConfigMapDetailView: View {
                 .disabled(editValue == kv.value)
             }
         }
-        .padding(20)
-        .frame(minWidth: 420)
-        .background(Theme.CanvasBackground(tint: state.clusterTint, hero: false))
+        .sheetFrame(width: 460, padding: 20)
     }
 
     private func deleteKey(_ cm: K8sConfigMap, _ kv: K8sKeyValue) {

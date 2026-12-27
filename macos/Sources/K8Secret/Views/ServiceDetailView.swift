@@ -12,11 +12,7 @@ struct ServiceDetailView: View {
                 // list this sat beside "No Services" telling the user to choose
                 // from nothing — two placeholders contradicting each other.
                 if !state.services.isEmpty {
-                    ContentUnavailableView {
-                        Label("Select a Service", systemImage: "network")
-                    } description: {
-                        Text("Choose a service to view its details.")
-                    }
+                    NothingSelected(type: .services)
                 } else {
                     Color.clear
                 }
@@ -26,12 +22,28 @@ struct ServiceDetailView: View {
 
     enum DetailTab: String, CaseIterable { case overview = "Overview", yaml = "YAML" }
     @State private var tab = DetailTab.overview
+    @State private var paneWidth: CGFloat = 0
 
     private func detailContent(_ svc: K8sService) -> some View {
         VStack(spacing: 0) {
-            headerSection(svc)
-                .padding(.horizontal, 24)
-                .padding(.top, 16)
+            DetailHeader(type: "services", namespace: svc.namespace, name: svc.name) {
+                headerStatus(svc)
+            } actions: {
+                headerActions(svc)
+            }
+
+            if let first = svc.ports.first {
+                ServiceForwardLine(
+                    forward: forward(svc, first),
+                    start: { startForward(svc, first) },
+                    stop: { if let fwd = forward(svc, first) { PortForwardManager.shared.stop(id: fwd.id) } },
+                    open: { openForward(svc, first) },
+                    pathField: PortForwardPathField(context: state.context, namespace: svc.namespace,
+                                                    target: "svc/\(svc.name)", remotePort: first.port))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, DetailMetrics.edge)
+                    .padding(.top, 10)
+            }
 
             UnderlineTabBar(tabs: DetailTab.allCases.map { ($0, $0.rawValue) },
                             selection: $tab)
@@ -41,7 +53,7 @@ struct ServiceDetailView: View {
             case .yaml:
                 ResourceYAMLView(type: .services, namespace: svc.namespace, name: svc.name)
             case .overview:
-                ScrollView {
+                SteadyScroll {
             VStack(alignment: .leading, spacing: 20) {
 
                 // Network info
@@ -74,57 +86,39 @@ struct ServiceDetailView: View {
             }
             .padding(24)
                 }
+                // Of the scroll view, which never grows with what is in it.
+                .background {
+                    GeometryReader { geo in
+                        Color.clear.onChange(of: geo.size.width, initial: true) { _, width in paneWidth = width }
+                    }
+                }
             }
         }
         .navigationTitle(svc.name)
     }
 
-    private func headerSection(_ svc: K8sService) -> some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 16) {
-                headerInfo(svc)
-                Spacer(minLength: 12)
-                headerActions(svc)
-            }
-            VStack(alignment: .leading, spacing: 10) {
-                headerInfo(svc)
-                HStack(spacing: 8) { headerActions(svc) }
-            }
+    @ViewBuilder
+    private func headerStatus(_ svc: K8sService) -> some View {
+        HStack(spacing: 4) {
+            Circle().fill(typeColor(svc)).frame(width: 6, height: 6)
+            Text(svc.type)
+                .font(.system(size: 11, weight: .semibold, design: .monospaced))
         }
-    }
+        .foregroundStyle(typeColor(svc))
+        .padding(.horizontal, 8)
+        .padding(.vertical, 3)
+        .background(typeColor(svc).opacity(0.12), in: Capsule())
+        .fixedSize()
 
-    private func headerInfo(_ svc: K8sService) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            DetailBreadcrumb(type: "services", namespace: svc.namespace)
-                .padding(.bottom, 2)
-            Text(svc.name)
-                .font(.system(size: 17, weight: .bold, design: .monospaced))
-                .kerning(-0.25)
-                .fullName()
+        Label("\(svc.ports.count) port\(svc.ports.count == 1 ? "" : "s")", systemImage: "arrow.left.arrow.right")
+            .font(.system(size: 11, design: .monospaced))
+            .foregroundStyle(Theme.text2)
+            .fixedSize()
 
-            HStack(spacing: 12) {
-                HStack(spacing: 4) {
-                    Circle().fill(typeColor(svc)).frame(width: 6, height: 6)
-                    Text(svc.type)
-                        .font(.system(size: 11, weight: .semibold, design: .monospaced))
-                }
-                .foregroundStyle(typeColor(svc))
-                .padding(.horizontal, 8)
-                .padding(.vertical, 3)
-                .background(typeColor(svc).opacity(0.12), in: Capsule())
-                .fixedSize()
-
-                Label("\(svc.ports.count) port\(svc.ports.count == 1 ? "" : "s")", systemImage: "arrow.left.arrow.right")
-                    .font(.system(size: 11, design: .monospaced))
-                    .foregroundStyle(Theme.text2)
-                    .fixedSize()
-
-                Label(svc.age, systemImage: "clock")
-                    .font(.system(size: 11, design: .monospaced))
-                    .foregroundStyle(Theme.text2)
-                    .fixedSize()
-            }
-        }
+        Label(svc.age, systemImage: "clock")
+            .font(.system(size: 11, design: .monospaced))
+            .foregroundStyle(Theme.text2)
+            .fixedSize()
     }
 
     @ViewBuilder
@@ -136,144 +130,23 @@ struct ServiceDetailView: View {
         }
         .buttonStyle(Theme.SoftPill())
         .tip("Refresh (⌘R)")
-
-        if let firstPort = svc.ports.first {
-            portForwardButton(svc, port: firstPort)
-        }
     }
 
-    private func portForwardButton(_ svc: K8sService, port: ServicePort) -> some View {
-        let mgr = PortForwardManager.shared
-        // Scoped by cluster and namespace, and only treated as usable once active —
-        // a reconnecting tunnel is not something to hand the user a link to.
-        let existing = mgr.forward(
-            context: state.context,
-            namespace: svc.namespace,
-            target: "svc/\(svc.name)",
-            remotePort: port.port
-        )
-        let activeForward = existing?.status == .active ? existing : nil
-
-        return HStack(spacing: 10) {
-            forwardControl(svc, port: port, existing: existing, activeForward: activeForward)
-            PortForwardPathField(
-                context: state.context,
-                namespace: svc.namespace,
-                target: "svc/\(svc.name)",
-                remotePort: port.port
-            )
-        }
+    /// Scoped by cluster and namespace, see PortForwardManager.forward.
+    private func forward(_ svc: K8sService, _ port: ServicePort) -> PortForward? {
+        PortForwardManager.shared.forward(context: state.context, namespace: svc.namespace,
+                                          target: "svc/\(svc.name)", remotePort: port.port)
     }
 
-    @ViewBuilder
-    private func forwardControl(_ svc: K8sService, port: ServicePort,
-                                existing: PortForward?, activeForward: PortForward?) -> some View {
+    private func startForward(_ svc: K8sService, _ port: ServicePort) {
         let mgr = PortForwardManager.shared
-        Group {
-            if let fwd = activeForward {
-                HStack(spacing: 8) {
-                    Button {
-                        mgr.openInBrowser(fwd.localURL)
-                    } label: {
-                        HStack(spacing: 5) {
-                            Circle().fill(Theme.ok).frame(width: 6, height: 6)
-                            Text(verbatim: "localhost:\(fwd.localPort)\(PortForward.normalize(fwd.path))")
-                                .font(.system(size: 11, weight: .semibold, design: .monospaced))
-                        }
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 6)
-                        .background(Theme.ok.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
-                        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.ok.opacity(0.25), lineWidth: 1))
-                    }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(Theme.ok)
+        if let failed = forward(svc, port), failed.status == .failed { mgr.stop(id: failed.id) }
+        mgr.forwardService(context: state.context, namespace: svc.namespace,
+                           serviceName: svc.name, remotePort: port.port)
+    }
 
-                    Button {
-                        mgr.stop(id: fwd.id)
-                    } label: {
-                        Image(systemName: "xmark")
-                            .font(.system(size: 9, weight: .bold))
-                            .foregroundStyle(Theme.text2)
-                    }
-                    .buttonStyle(.plain)
-                    .tip("Stop forwarding")
-                    .accessibilityLabel("Stop port forward")
-                }
-            } else if existing?.status == .starting {
-                HStack(spacing: 6) {
-                    ProgressView().controlSize(.small)
-                    Text("Starting port forward…")
-                        .font(.system(size: 11, design: .monospaced))
-                        .foregroundStyle(Theme.text2)
-                }
-                .accessibilityLabel("Port forward starting")
-            } else if existing?.status == .reconnecting {
-                HStack(spacing: 6) {
-                    Circle().fill(Theme.warn).frame(width: 6, height: 6)
-                    Text("Reconnecting…")
-                        .font(.system(size: 11, design: .monospaced))
-                        .foregroundStyle(Theme.warn)
-                }
-                .tip(existing?.error ?? "The tunnel dropped and is being re-established.")
-                .accessibilityLabel("Port forward reconnecting")
-            } else if let failed = existing, failed.status == .failed {
-                HStack(spacing: 8) {
-                    Button {
-                        mgr.stop(id: failed.id)
-                        mgr.forwardService(
-                            context: state.context,
-                            namespace: svc.namespace,
-                            serviceName: svc.name,
-                            remotePort: port.port
-                        )
-                    } label: {
-                        HStack(spacing: 5) {
-                            Image(systemName: "arrow.clockwise").font(.system(size: 10, weight: .bold))
-                            Text("Retry port forward")
-                                .font(.system(size: 11, weight: .semibold, design: .monospaced))
-                        }
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 6)
-                        .background(Theme.bad.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
-                        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.bad.opacity(0.25), lineWidth: 1))
-                    }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(Theme.bad)
-                    .accessibilityLabel("Retry port forward")
-
-                    if let reason = failed.error {
-                        Text(reason)
-                            .font(.system(size: 10.5, design: .monospaced))
-                            .foregroundStyle(Theme.text2)
-                            .lineLimit(4)
-                            .textSelection(.enabled)
-                            .tip(reason)
-                    }
-                }
-            } else {
-                Button {
-                    mgr.forwardService(
-                        context: state.context,
-                        namespace: svc.namespace,
-                        serviceName: svc.name,
-                        remotePort: port.port
-                    )
-                } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: "network.badge.shield.half.filled")
-                            .font(.system(size: 12))
-                        Text("Port Forward")
-                            .font(.system(size: 11, weight: .semibold, design: .monospaced))
-                    }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 7)
-                    .background(Theme.cpu.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
-                    .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.cpu.opacity(0.25), lineWidth: 1))
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(Theme.cpu)
-            }
-        }
+    private func openForward(_ svc: K8sService, _ port: ServicePort) {
+        if let fwd = forward(svc, port) { PortForwardManager.shared.openInBrowser(fwd.localURL) }
     }
 
     private func networkSection(_ svc: K8sService) -> some View {
@@ -281,10 +154,8 @@ struct ServiceDetailView: View {
             Label("Network", systemImage: "network")
                 .font(.system(size: 13, weight: .semibold, design: .monospaced))
 
-            LazyVGrid(columns: [
-                GridItem(.flexible(), alignment: .leading),
-                GridItem(.flexible(), alignment: .leading),
-            ], spacing: 10) {
+            // Side by side in halves; the cluster IP alone has the whole width.
+            HStack(spacing: 10) {
                 networkInfoRow("Cluster IP", svc.clusterIP, copyable: true)
 
                 if !svc.externalIPs.isEmpty {
@@ -293,7 +164,13 @@ struct ServiceDetailView: View {
                     networkInfoRow("External", "Pending...", copyable: false)
                 }
             }
+            .fixedSize(horizontal: false, vertical: true)
         }
+    }
+
+    /// One or more IP addresses, "10.0.0.1, fd00::1".
+    static func isAddress(_ value: String) -> Bool {
+        value.allSatisfy { $0.isHexDigit || ".:, ".contains($0) }
     }
 
     private func networkInfoRow(_ label: String, _ value: String, copyable: Bool) -> some View {
@@ -304,9 +181,12 @@ struct ServiceDetailView: View {
                     .foregroundStyle(Theme.text2)
                 Text(value)
                     .font(.system(size: 12, design: .monospaced))
-                    .lineLimit(1)
+                    // An address goes on below, a host name is cut in the middle.
+                    .lineLimit(Self.isAddress(value) ? nil : 1)
                     .truncationMode(.middle)
+                    .fixedSize(horizontal: false, vertical: true)
                     .textSelection(.enabled)
+                    .rowPart("value \(label)")
             }
 
             Spacer()
@@ -324,6 +204,7 @@ struct ServiceDetailView: View {
             }
         }
         .padding(8)
+        .frame(maxHeight: .infinity, alignment: .top)
         .background(.quaternary.opacity(0.2), in: RoundedRectangle(cornerRadius: 6))
     }
 
@@ -333,159 +214,14 @@ struct ServiceDetailView: View {
                 .font(.system(size: 13, weight: .semibold, design: .monospaced))
 
             ForEach(svc.ports, id: \.self) { port in
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 16) {
-                        portIdentity(port)
-                        Spacer()
-                        portActions(svc, port)
-                    }
-                    VStack(alignment: .leading, spacing: 8) {
-                        portIdentity(port)
-                        HStack(spacing: 10) { portActions(svc, port) }
-                    }
-                }
-                .padding(10)
-                .background(.quaternary.opacity(0.2), in: RoundedRectangle(cornerRadius: 8))
+                ServicePortCard(port: port, forward: forward(svc, port),
+                                twoLines: ServicePortCard.takesTwoLines(svc.ports, pane: paneWidth),
+                                targetBox: ServicePortCard.targetBox(svc.ports),
+                                nodePorts: svc.ports.contains { $0.nodePort != nil },
+                                start: { startForward(svc, port) }, open: { openForward(svc, port) })
             }
         }
-    }
-
-    @ViewBuilder
-    private func portIdentity(_ port: ServicePort) -> some View {
-        if !port.name.isEmpty {
-            Text(port.name)
-                .font(.system(size: 12, weight: .medium, design: .monospaced))
-                .lineLimit(1)
-                .truncationMode(.tail)
-                .frame(minWidth: 80, maxWidth: 140, alignment: .leading)
-        }
-        HStack(spacing: 6) {
-            portChip("\(port.port)", color: Theme.cpu, label: "Port")
-            Image(systemName: "arrow.right")
-                .font(.system(size: 10))
-                .foregroundStyle(Theme.text3)
-            portChip(port.targetPort, color: Theme.ok, label: "Target")
-            if let np = port.nodePort {
-                Image(systemName: "arrow.right")
-                    .font(.system(size: 10))
-                    .foregroundStyle(Theme.text3)
-                portChip("\(np)", color: Theme.warn, label: "Node")
-            }
-        }
-    }
-
-    @ViewBuilder
-    private func portActions(_ svc: K8sService, _ port: ServicePort) -> some View {
-        portForwardMiniButton(svc, port: port)
-        Text(port.protocol_)
-            .font(.system(size: 11, weight: .medium, design: .monospaced))
-            .foregroundStyle(Theme.text2)
-            .lineLimit(1)
-            .padding(.horizontal, 6)
-            .padding(.vertical, 2)
-            .background(.quaternary, in: RoundedRectangle(cornerRadius: 6))
-    }
-
-    private func portChip(_ value: String, color: Color, label: String) -> some View {
-        VStack(spacing: 1) {
-            Text(value)
-                .font(.system(size: 12, weight: .semibold, design: .monospaced))
-                .foregroundStyle(color)
-            Text(label)
-                .font(.system(size: 10.5, design: .monospaced))
-                .foregroundStyle(Theme.text3)
-        }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 4)
-        .background(color.opacity(0.08), in: RoundedRectangle(cornerRadius: 6))
-    }
-
-    private func portForwardMiniButton(_ svc: K8sService, port: ServicePort) -> some View {
-        let mgr = PortForwardManager.shared
-        // Scoped to this cluster and namespace — see PortForwardManager.forward.
-        let existing = mgr.forward(
-            context: state.context,
-            namespace: svc.namespace,
-            target: "svc/\(svc.name)",
-            remotePort: port.port
-        )
-
-        // Every state the forward can be in is rendered. Previously only "active"
-        // was, so clicking sat silently for a second or two with no sign anything
-        // had happened, and a failure looked identical to never having tried.
-        return Group {
-            switch existing?.status {
-            case .active:
-                Button {
-                    if let fwd = existing { mgr.openInBrowser(fwd.localURL) }
-                } label: {
-                    HStack(spacing: 4) {
-                        Circle().fill(Theme.ok).frame(width: 5, height: 5)
-                        Text(verbatim: ":\(existing?.localPort ?? 0)")
-                            .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
-                    }
-                }
-                .buttonStyle(Theme.ChipButton())
-                .tint(Theme.ok)
-                .tip("Open http://localhost:\(existing?.localPort ?? 0)")
-                .accessibilityLabel("Open forwarded port \(existing?.localPort ?? 0) in browser")
-
-            case .starting:
-                HStack(spacing: 4) {
-                    ProgressView().controlSize(.mini).scaleEffect(0.6)
-                    Text("starting")
-                        .font(.system(size: 10.5, design: .monospaced))
-                        .foregroundStyle(Theme.text2)
-                }
-                .accessibilityLabel("Port forward starting")
-
-            case .reconnecting:
-                HStack(spacing: 4) {
-                    Circle().fill(Theme.warn).frame(width: 5, height: 5)
-                    Text("reconnecting")
-                        .font(.system(size: 10.5, design: .monospaced))
-                        .foregroundStyle(Theme.warn)
-                }
-                .tip(existing?.error ?? "The tunnel dropped and is being re-established.")
-                .accessibilityLabel("Port forward reconnecting")
-
-            case .failed:
-                Button {
-                    if let fwd = existing { mgr.stop(id: fwd.id) }
-                    mgr.forwardService(
-                        context: state.context,
-                        namespace: svc.namespace,
-                        serviceName: svc.name,
-                        remotePort: port.port
-                    )
-                } label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 9))
-                        Text("retry").font(.system(size: 10.5, design: .monospaced))
-                    }
-                }
-                .buttonStyle(Theme.ChipButton())
-                .tint(Theme.bad)
-                .tip(existing?.error ?? "Port forward failed. Click to try again.")
-                .accessibilityLabel("Port forward failed, retry")
-
-            case .none:
-                Button {
-                    mgr.forwardService(
-                        context: state.context,
-                        namespace: svc.namespace,
-                        serviceName: svc.name,
-                        remotePort: port.port
-                    )
-                } label: {
-                    Image(systemName: "bolt.horizontal")
-                }
-                .buttonStyle(IconButtonStyle())
-                .accessibilityLabel("Forward port \(port.port)")
-                .tip("Forward port \(port.port) to a local port and open it")
-                .accessibilityLabel("Port forward port \(port.port)")
-            }
-        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func selectorSection(_ svc: K8sService) -> some View {
@@ -611,7 +347,7 @@ struct PortForwardPathField: View {
             TextField("/path", text: $text)
                 .textFieldStyle(.plain)
                 .font(.system(size: 11, design: .monospaced))
-                .frame(width: 108)
+                .frame(maxWidth: .infinity)
                 .focused($focused)
                 .onSubmit(commit)
                 .onChange(of: focused) { wasFocused, isFocused in

@@ -84,6 +84,8 @@ struct GuidedTourView: View {
     /// this stop opened, a list still settling — glides in rather than
     /// appearing where the last one was.
     @State private var spot: CGRect?
+    /// Measured, so a card with more to say still ends inside the window.
+    @State private var cardHeight: CGFloat = 170
 
     /// Snappy, and no overshoot: a spotlight that springs past its target and
     /// comes back reads as a glitch, however brief.
@@ -204,6 +206,11 @@ struct GuidedTourView: View {
         .padding(16)
         .frame(width: Self.cardWidth, alignment: .leading)
         .popGlass(radius: 16)
+        .background {
+            GeometryReader { geo in
+                Color.clear.onChange(of: geo.size.height, initial: true) { _, height in cardHeight = height }
+            }
+        }
         .shadow(color: .black.opacity(0.35), radius: 26, y: 12)
     }
 
@@ -239,38 +246,34 @@ struct GuidedTourView: View {
         }
     }
 
-    private static let cardWidth: CGFloat = 300
+    static let cardWidth: CGFloat = 300
 
-    /// Put the card beside the spotlight, on whichever side has room, and keep
-    /// it inside the window no matter how small the window is.
     private var cardOrigin: CGPoint {
-        let size = proxy.size
-        let height: CGFloat = 170, gap: CGFloat = 16, pad: CGFloat = 14
+        Self.cardOrigin(beside: rect, window: proxy.size, height: cardHeight)
+    }
+
+    /// Put the card beside the spotlight, on whichever side has room. Always
+    /// below the toolbar and 12 from every edge, however small the window is.
+    static func cardOrigin(beside rect: CGRect?, window size: CGSize, height: CGFloat) -> CGPoint {
+        let top: CGFloat = 60, gap: CGFloat = 16, pad: CGFloat = 12
+        func inside(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
+            CGPoint(x: max(pad, min(x, size.width - cardWidth - pad)), y: max(top, min(y, size.height - height - pad)))
+        }
 
         guard let rect else {
-            return CGPoint(x: (size.width - Self.cardWidth) / 2, y: (size.height - height) / 2)
+            return inside((size.width - cardWidth) / 2, (size.height - height) / 2)
         }
-
-        // Beside the spotlight is always the first choice — a card talking
-        // about a full-height rail must not end up shoved against the titlebar.
-        func vertical() -> CGFloat {
-            min(max(pad, rect.midY - height / 2), max(pad, size.height - height - pad))
+        // Beside the spotlight is always the first choice.
+        if rect.maxX + gap + cardWidth <= size.width - pad {
+            return inside(rect.maxX + gap, rect.midY - height / 2)
         }
-        if rect.maxX + gap + Self.cardWidth <= size.width - pad {
-            return CGPoint(x: rect.maxX + gap, y: vertical())
+        if rect.minX - gap - cardWidth >= pad {
+            return inside(rect.minX - gap - cardWidth, rect.midY - height / 2)
         }
-        if rect.minX - gap - Self.cardWidth >= pad {
-            return CGPoint(x: rect.minX - gap - Self.cardWidth, y: vertical())
-        }
-
         // No room on either side: below the spotlight, or above it when the
         // window's bottom is closer.
-        let x = min(max(pad, rect.midX - Self.cardWidth / 2), max(pad, size.width - Self.cardWidth - pad))
         let below = rect.maxY + gap
-        let y = below + height <= size.height - pad ? below : max(pad, rect.minY - gap - height)
-        // At the smallest window sizes neither side may fit; keep the card
-        // inside the window rather than half off its bottom edge.
-        return CGPoint(x: x, y: min(y, max(pad, size.height - height - pad)))
+        return inside(rect.midX - cardWidth / 2, below + height <= size.height - pad ? below : rect.minY - gap - height)
     }
 
     private func advance(_ delta: Int) {

@@ -137,11 +137,11 @@ struct EnvExportSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Export \(title) as .env")
-                .font(.system(size: 13, weight: .semibold))
-            Text("\(pairs.count) keys\(stagedNote.map { " — \($0)" } ?? ""). This is plaintext: treat the result like the secrets themselves.")
+            Text("Export \(title) as .env").sheetTitle("Export \(title) as .env")
+            Text("\(pairs.count) key\(pairs.count == 1 ? "" : "s")\(stagedNote.map { " — \($0)" } ?? ""). This is plaintext: treat the result like the secrets themselves.")
                 .font(.system(size: 11))
                 .foregroundStyle(Theme.text2)
+                .fixedSize(horizontal: false, vertical: true)
             if !leftOut.isEmpty {
                 Label("Left out, because the value is binary and not text: \(leftOut.joined(separator: ", "))",
                       systemImage: "lock.fill")
@@ -168,14 +168,16 @@ struct EnvExportSheet: View {
             HStack {
                 Spacer()
                 Button("Cancel") { dismiss() }
+                    .buttonStyle(Theme.SoftPill())
+                    .keyboardShortcut(.cancelAction)
                 Button("Save to file…") { saveToFile() }
+                    .buttonStyle(Theme.SoftPill())
                 Button("Copy to clipboard") { copyAll() }
                     .buttonStyle(Theme.PrimaryPill())
             }
+            .rowPart("sheet buttons")
         }
-        .padding(20)
-        .frame(minWidth: 460)
-        .background(Theme.CanvasBackground(tint: state.clusterTint, hero: false))
+        .sheetFrame(width: 460, padding: 20)
     }
 
     private func copyAll() {

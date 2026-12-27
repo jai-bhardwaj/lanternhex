@@ -155,9 +155,17 @@ final class AppState {
         return failure.reason
     }
 
+    /// A list is a new one, and so opens at its first row, when the cluster,
+    /// the namespace or the kind is another, or when its first rows come in.
+    /// A refresh keeps the identity, and with it the place.
+    func listIdentity(isEmpty: Bool) -> String {
+        [context, allNamespaces ? "" : selectedNamespace?.name ?? "-", selectedResourceType.rawValue, isEmpty ? "empty" : "rows"]
+            .joined(separator: "/")
+    }
+
     /// "12 in payments", or no number at all when the list could not be read.
     func listSubtitle(for type: ResourceType) -> String {
-        let place = allNamespaces ? "across all namespaces" : "in " + (selectedNamespace?.name ?? "—")
+        let place = allNamespaces ? "in all namespaces" : "in " + (selectedNamespace?.name ?? "—")
         return listFailure(for: type) == nil ? "\(loadedCount(for: type)) \(place)" : "not readable \(place)"
     }
 
@@ -414,8 +422,144 @@ final class AppState {
 
     /// What the status bar says when updates are not flowing; nil when they are.
     var liveUpdatesProblem: String? {
+        if clusterUnreachable { return "Trying again" }
         if liveUpdatesRefused { return "Not updating" }
         return liveUpdatesInterrupted ? "Live updates reconnecting…" : nil
+    }
+
+    // MARK: Does the cluster answer?
+
+    /// The cluster stopped answering after the window had connected. Set and
+    /// cleared by `watchCluster` alone. What was read stays on screen.
+    private(set) var clusterUnreachable = false
+
+    /// The status bar's first words. They say it without the dot's color.
+    var connectionText: String {
+        guard connectionState == .connected else { return "Not connected" }
+        return "\(clusterUnreachable ? "Not reachable" : "Connected") · \(context)"
+    }
+
+    /// Shorter in tests.
+    struct WatchTimes {
+        var tick = Duration.seconds(1)
+        /// Ask, when nothing has asked for this long. Most windows read something
+        /// every 15 seconds anyway.
+        var quiet = Duration.seconds(20)
+        var probe: TimeInterval = 10
+        var secondLook = Duration.seconds(2)
+        /// The pause between tries doubles from the first to the last.
+        var firstPause = Duration.seconds(2), lastPause = Duration.seconds(30)
+    }
+    var watchTimes = WatchTimes()
+    private var reloadTask: Task<Void, Never>?
+    private var watchTask: Task<Void, Never>?
+    /// The window is closed. A connect or a read that ends later must not start a
+    /// poll again; `windowShown` does.
+    private var pollsStopped = false
+
+    /// May be called again while the window is open.
+    func windowShown() {
+        guard watchTask == nil else { return }
+        watchTask = Task { [weak self] in await self?.watchCluster() }
+        guard pollsStopped else { return }
+        pollsStopped = false
+        if connectionState == .connected, !clusterUnreachable {
+            reloadTask = Task { [weak self] in await self?.reloadAfterOutage() }
+        }
+    }
+
+    /// SwiftUI keeps the state of a closed window, and the polls and the pod
+    /// watch would go on asking a cluster nobody looks at.
+    func windowClosed() {
+        watchTask?.cancel()
+        watchTask = nil
+        pollsStopped = true
+        reloadTask?.cancel()
+        followRead?.cancel()
+        stopDestinationPolling()
+        stopDetailPolling()
+        stopRolloutPolling()
+        stopMetricsPolling()
+        clusterMetricsPollTask?.cancel()
+    }
+
+    /// Runs as long as the window is open and tells whether its cluster answers.
+    ///
+    /// Requests only leave notes in the client, and nothing here follows from one
+    /// of them alone: a watch that ends, a refusal or one slow list is no outage.
+    /// The cluster is unreachable when a request failed after all its tries and a
+    /// short question right after it got no answer either; or when it was silent
+    /// and two questions got none.
+    func watchCluster() async {
+        var since = ContinuousClock.now, nextTry = since, pause = watchTimes.firstPause
+        while !Task.isCancelled {
+            try? await Task.sleep(for: watchTimes.tick)
+            guard !Task.isCancelled else { return }
+            guard connectionState == .connected else { continue }
+            let attempt = connectAttempt
+
+            if clusterUnreachable {
+                var back = await client.hasAnswered(since: since)     // a refresh got through
+                if !back {
+                    guard .now >= nextTry else { continue }
+                    back = (try? await client.probe(fresh: true, timeout: watchTimes.probe)) == .answered
+                }
+                guard !Task.isCancelled, attempt == connectAttempt, clusterUnreachable else { continue }
+                if back {
+                    clusterUnreachable = false
+                    reloadTask?.cancel()
+                    reloadTask = Task { [weak self] in await self?.reloadAfterOutage() }
+                } else {
+                    pause = min(pause * 2, watchTimes.lastPause)
+                    nextTry = .now + pause
+                    await client.giveUpWaiting()
+                }
+                continue
+            }
+
+            switch await client.signs(quietAfter: watchTimes.quiet) {
+            case .answering: continue
+            case .failing: break
+            case .quiet:
+                guard (try? await client.probe(fresh: false, timeout: watchTimes.probe)) == .noAnswer else { continue }
+                try? await Task.sleep(for: watchTimes.secondLook)
+            }
+            guard !Task.isCancelled, attempt == connectAttempt,
+                  (try? await client.probe(fresh: true, timeout: watchTimes.probe)) == .noAnswer,
+                  !Task.isCancelled, attempt == connectAttempt, connectionState == .connected else { continue }
+            clusterUnreachable = true
+            since = .now
+            pause = watchTimes.firstPause
+            nextTry = since + pause
+            await client.giveUpWaiting()
+        }
+    }
+
+    /// The cluster answers again: read what this window shows, and start its
+    /// polls and its watch anew, as the old ones may hang on a dead connection.
+    /// Quietly, as nobody asked for it.
+    private func reloadAfterOutage() async {
+        let attempt = connectAttempt
+        startClusterMetricsPolling()
+        async let metrics: Void = loadClusterMetrics()
+        async let version = try? client.getServerVersion()
+        async let listed = namespaceListRefused ? nil : try? client.listNamespaces()
+        switch selectedDestination {
+        case .overview:
+            startDestinationPolling(every: 10) { [weak self] in await self?.loadOverview() }
+            await loadOverview()
+        case .events:
+            startDestinationPolling(every: 15) { [weak self] in await self?.loadClusterEvents() }
+            await loadClusterEvents()
+        case .resource:
+            await refreshCurrentResource(quietly: true)
+        }
+        let answers = await (metrics, version, listed)
+        guard !Task.isCancelled, attempt == connectAttempt else { return }
+        if let version = answers.1 { setIfChanged(\.k8sVersion, version) }
+        if let listed = answers.2 { setIfChanged(\.namespaces, listed) }
+        if selectedDeployment != nil { startDetailPolling() }
+        refreshSidebarCounts()
     }
 
     // Loading states
@@ -709,6 +853,8 @@ final class AppState {
         connectAttempt += 1
         let attempt = connectAttempt
         connectionState = .connecting
+        clusterUnreachable = false
+        reloadTask?.cancel()
         missingContext = nil
         launchPhase = 0
         // Load available contexts
@@ -1053,11 +1199,13 @@ final class AppState {
 
     private func startDestinationPolling(every seconds: Double,
                                          _ tick: @escaping @MainActor () async -> Void) {
+        guard !pollsStopped else { return }
         destinationPollTask?.cancel()   // one poll at a time, also after a switch
         destinationPollTask = Task { [weak self] in
             while !Task.isCancelled, self != nil {
                 try? await Task.sleep(for: .seconds(seconds))
                 guard !Task.isCancelled else { return }
+                if self?.clusterUnreachable == true { continue }
                 await tick()
             }
         }
@@ -1155,7 +1303,7 @@ final class AppState {
         return loading && !isInitialLoad
     }
 
-    func loadResourcesForCurrentType(restartWatch: Bool = true) async {
+    func loadResourcesForCurrentType(restartWatch: Bool = true, quietly: Bool = false) async {
         guard selectedNamespace != nil || allNamespaces else { return }
         let ns = selectedNamespace ?? K8sNamespace(id: "*", name: "*", status: "Active")
         let wasAll = allNamespaces
@@ -1178,7 +1326,7 @@ final class AppState {
             if listScopeStamp[type] != scope { emptyList(type) }
             let reason = Self.shortReason(error)
             listFailures[type] = ListFailure(scope: scope, reason: reason)
-            if loadedCount(for: type) > 0 {
+            if loadedCount(for: type) > 0, !quietly {
                 showToast("Couldn't refresh \(type.rawValue): \(reason). This is the last list that was read.",
                           isError: true)
             }
@@ -1299,6 +1447,7 @@ final class AppState {
             configMapData = result.items
             configMapResourceVersion = result.resourceVersion
             configMapLoadError = nil
+            unanswered.remove(configMapKey(cm.namespace, cm.name))
         } catch {
             guard isStillSelected(kind: "ConfigMap", name: cm.name, namespace: cm.namespace) else {
                 loadingConfigMapData = false
@@ -1331,7 +1480,7 @@ final class AppState {
             }
             return true
         } catch {
-            showToast("Create failed: \(error.localizedDescription)", isError: true)
+            reportFailedWrite("Create failed", error)
             return false
         }
     }
@@ -1350,9 +1499,9 @@ final class AppState {
             return true
         } catch {
             if case K8sError.requestFailed(409, _) = error {
-                await reportConfigMapConflict(name: name, key: key)
+                await reportConfigMapConflict(namespace: namespace, name: name, key: key)
             } else {
-                showToast("Save failed: \(error.localizedDescription)", isError: true)
+                reportFailedWrite("Save failed", error, to: configMapKey(namespace, name))
             }
             return false
         }
@@ -1369,9 +1518,10 @@ final class AppState {
 
     /// Someone else wrote first. Show their values, so the next save is made
     /// knowing them.
-    private func reportConfigMapConflict(name: String, key: String) async {
+    private func reportConfigMapConflict(namespace: String, name: String, key: String) async {
+        let mine = unanswered.contains(configMapKey(namespace, name))
         await loadConfigMapData()
-        showToast("\(name) changed in the cluster since you opened it, so \(key) was not changed. The list now shows the current values: check them, then try again.",
+        showToast("\(name) changed in the cluster since you opened it\(mine ? Self.perhapsMine : ""), so \(key) was not changed. The list now shows the current values: check them, then try again.",
                   isError: true)
     }
 
@@ -1385,9 +1535,9 @@ final class AppState {
             await refreshCurrentResource()
         } catch {
             if case K8sError.requestFailed(409, _) = error {
-                await reportConfigMapConflict(name: name, key: key)
+                await reportConfigMapConflict(namespace: namespace, name: name, key: key)
             } else {
-                showToast("Delete failed: \(error.localizedDescription)", isError: true)
+                reportFailedWrite("Delete failed", error, to: configMapKey(namespace, name))
             }
         }
     }
@@ -1400,7 +1550,7 @@ final class AppState {
             showToast(suspended ? "\(cj.name) suspended" : "\(cj.name) resumed")
             await refreshCurrentResource()
         } catch {
-            showToast("Failed: \(error.localizedDescription)", isError: true)
+            reportFailedWrite("Failed", error)
         }
     }
 
@@ -1410,7 +1560,7 @@ final class AppState {
             showToast("\(cj.name) started — job \(job)")
             await refreshCurrentResource()
         } catch {
-            showToast("Run failed: \(error.localizedDescription)", isError: true)
+            reportFailedWrite("Run failed", error)
         }
     }
 
@@ -1450,7 +1600,8 @@ final class AppState {
         setIfChanged(\.overviewErrorDetail, details.isEmpty ? nil : details.joined(separator: "\n\n"))
         setIfChanged(\.overviewLoaded, true)
         guard selectedDestination == .overview else { return }
-        lastUpdated = Date()
+        // Nothing was refreshed when neither could be read.
+        if overviewDeploymentsError == nil || overviewPodsError == nil { lastUpdated = Date() }
 
         // Last, so that a slow or missing metrics-server holds up nothing. No
         // reading means no "Top CPU", rather than an old one.
@@ -1612,6 +1763,12 @@ final class AppState {
             fetched = try await client.getEvents(namespace: only, fieldSelector: nil)
         } catch {
             guard attempt == connectAttempt else { return }
+            // No answer is not a refusal: asking each namespace gets none either,
+            // and would empty the list.
+            if case K8sError.networkError = error, only == nil {
+                if clusterEvents.isEmpty { clusterEventsError = Self.shortReason(error) }
+                return
+            }
             if only != nil {
                 guard only == onlyNamespace else { return }
                 // Say so: "no events" would be a claim about the namespace.
@@ -1689,6 +1846,7 @@ final class AppState {
             secretResourceVersion = result.resourceVersion
             let key = secretKey(secret)
             loadedSecretKey = key
+            if staleSecret == key { staleSecret = nil }
             if !hasChanges, let parked = parkedSecretEdits.removeValue(forKey: key) {
                 modifications = parked.modifications
                 deletions = parked.deletions
@@ -1697,6 +1855,10 @@ final class AppState {
                 // read: if the secret changed meanwhile, Apply must conflict.
                 secretResourceVersion = parked.resourceVersion
                 showToast("Restored \(changeCount) unapplied change\(changeCount == 1 ? "" : "s") to \(secret.name) in \(ns).")
+            }
+            if unanswered.remove(key) != nil, hasChanges {
+                dropArrivedEdits()
+                if !hasChanges { secretResourceVersion = result.resourceVersion }
             }
         } catch {
             guard load == secretLoad else { return }
@@ -1917,15 +2079,17 @@ final class AppState {
         do {
             let jsonData = try JSONSerialization.data(withJSONObject: parsed.jsonObject)
             try await client.applyRawResource(path: yamlResourcePath, jsonData: jsonData)
+            unanswered.remove("\(context)|\(yamlResourcePath)")
             showToast("YAML applied successfully")
             return true
         } catch {
             if case K8sError.requestFailed(409, _) = error {
-                showToast("It changed in the cluster since you opened it, so nothing was applied. Your edits are still in the editor.",
+                let mine = unanswered.contains("\(context)|\(yamlResourcePath)") ? Self.perhapsMine : ""
+                showToast("It changed in the cluster since you opened it\(mine), so nothing was applied. Your edits are still in the editor.",
                           isError: true)
             } else {
-                showToast("Failed to apply YAML — your edits are still in the editor. \(error.localizedDescription)",
-                          isError: true)
+                reportFailedWrite("Failed to apply YAML", error, to: "\(context)|\(yamlResourcePath)",
+                                  kept: "Your edits are still in the editor.")
             }
             return false
         }
@@ -1942,6 +2106,7 @@ final class AppState {
     // MARK: - Detail Polling (keeps the right panel fresh)
 
     func startDetailPolling() {
+        guard !pollsStopped else { return }
         stopDetailPolling()
 
         detailPollTask = Task { [weak self] in
@@ -1950,6 +2115,7 @@ final class AppState {
                 if Task.isCancelled { break }
 
                 guard let self, let dep = self.selectedDeployment else { break }
+                if self.clusterUnreachable { continue }
                 // The deployment's own namespace: the poll used to stop dead
                 // whenever the list was scoped to every namespace.
                 let ns = dep.namespace
@@ -1996,6 +2162,7 @@ final class AppState {
     /// namespace. Metrics still poll — the metrics API has no watch — but at 10s,
     /// which is closer to metrics-server's own resolution than 5s was.
     func startMetricsPolling() {
+        guard !pollsStopped else { return }
         stopMetricsPolling()
         startPodWatch()
 
@@ -2006,6 +2173,7 @@ final class AppState {
 
                 guard let self, let ns = self.selectedNamespace,
                       self.selectedResourceType == .pods else { break }
+                if self.clusterUnreachable { continue }
 
                 if let metrics = try? await self.client.getPodMetrics(namespace: ns.name) {
                     // Namespace can change while this is in flight.
@@ -2048,12 +2216,14 @@ final class AppState {
     /// Every 15 seconds, as often as metrics-server measures. Ends when the
     /// cluster has no readings to give; a refresh of the screen starts it again.
     private func startUsagePolling() {
+        guard !pollsStopped else { return }
         stopMetricsPolling()
         metricsPollTask = Task { [weak self] in
             var misses = 0
             while !Task.isCancelled, misses < 3 {
                 try? await Task.sleep(for: .seconds(15))
                 guard !Task.isCancelled, let self else { return }
+                if self.clusterUnreachable { continue }
                 misses = await self.loadDeploymentUsage() ? 0 : misses + 1
             }
         }
@@ -2068,6 +2238,10 @@ final class AppState {
             while !Task.isCancelled {
                 guard let self, let ns = self.selectedNamespace,
                       self.selectedResourceType == .pods else { return }
+                if self.clusterUnreachable {        // `watchCluster` asks for all of them
+                    try? await Task.sleep(for: self.watchTimes.tick)
+                    continue
+                }
 
                 do {
                     // Re-list to get a consistent snapshot plus the version to watch from.
@@ -2216,12 +2390,14 @@ final class AppState {
     }
 
     func startClusterMetricsPolling() {
+        guard !pollsStopped else { return }
         clusterMetricsPollTask?.cancel()
         clusterMetricsPollTask = Task { [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(15))
                 if Task.isCancelled { break }
                 guard let self else { break }
+                if self.clusterUnreachable { continue }
                 await self.loadClusterMetrics()
             }
         }
@@ -2233,7 +2409,7 @@ final class AppState {
             showToast("Rolling restart initiated for \(dep.name)")
             startRolloutPolling(deploymentId: dep.id)
         } catch {
-            showToast("Restart failed: \(error.localizedDescription)", isError: true)
+            reportFailedWrite("Restart failed", error)
         }
     }
 
@@ -2259,12 +2435,12 @@ final class AppState {
 
     /// Summed live CPU/memory across a deployment's pods; nil until metrics
     /// are known, so the UI can simply omit the chips.
-    func aggregateMetrics(of dep: K8sDeployment) -> (cpu: String, mem: String)? {
+    func aggregateMetrics(of dep: K8sDeployment) -> (cpu: String, mem: String, millis: Int, ki: Int)? {
         let ms = pods(of: dep).compactMap { metrics(for: $0) }
         guard !ms.isEmpty else { return nil }
         let millis = ms.reduce(0) { $0 + $1.cpuMillis }
         let ki = ms.reduce(0) { $0 + $1.memoryKi }
-        return (PodMetrics.cpuText(millis), PodMetrics.memoryText(ki))
+        return (PodMetrics.cpuText(millis), PodMetrics.memoryText(ki), millis, ki)
     }
 
     /// The deployment's state as the Overview tells it: one whose pods keep
@@ -2339,7 +2515,7 @@ final class AppState {
             showToast("Scaled \(dep.name) to \(replicas) replicas")
             startRolloutPolling(deploymentId: dep.id)
         } catch {
-            showToast("Scale failed: \(error.localizedDescription)", isError: true)
+            reportFailedWrite("Scale failed", error)
         }
         scaling = false
     }
@@ -2347,6 +2523,7 @@ final class AppState {
     // MARK: - Rollout Polling
 
     func startRolloutPolling(deploymentId: String) {
+        guard !pollsStopped else { return }
         stopRolloutPolling()
         rollingOut = true
         rolloutDeploymentId = deploymentId
@@ -2369,6 +2546,11 @@ final class AppState {
 
             for tick in 0..<60 { // Max 3 minutes
                 if Task.isCancelled { break }
+                if self.clusterUnreachable {
+                    self.rolloutProgress = "Waiting for the cluster"
+                    try? await Task.sleep(for: .seconds(3))
+                    continue
+                }
 
                 // Fetch ONLY this deployment, not the whole namespace
                 guard let updated = try? await self.client.getDeployment(namespace: ns, name: depName) else {
@@ -2472,7 +2654,8 @@ final class AppState {
         await loadEvents(for: "Pod", name: pod.name, in: pod.namespace)
     }
 
-    func loadPodLogs(container: String? = nil, tailLines: Int = 200, sinceSeconds: Int? = nil) async {
+    func loadPodLogs(container: String? = nil, tailLines: Int = 200, sinceSeconds: Int? = nil,
+                     follows: Bool = false) async {
         guard let pod = selectedPod else { return }
         let ns = pod.namespace
         loadingLogs = true
@@ -2492,9 +2675,32 @@ final class AppState {
                 loadingLogs = false
                 return
             }
-            podLogs = "Error loading logs: \(error.localizedDescription)"
+            // Broken off, by another choice or with the window: no failure. And when
+            // the cluster goes off, the lines that were read stay.
+            var keeps = Task.isCancelled
+            if case K8sError.networkError = error, follows, !podLogs.isEmpty { keeps = true }
+            if !keeps { podLogs = "Error loading logs: \(error.localizedDescription)" }
         }
         loadingLogs = false
+    }
+
+    private var followRead: Task<Void, Never>?
+    /// Shorter in tests.
+    var followPause = Duration.seconds(3)
+
+    /// Reads the tail again and again until the calling task is cancelled. Not
+    /// while the window is closed, whose views SwiftUI keeps, nor while the
+    /// cluster is not reachable.
+    func followPodLogs(container: String?, tailLines: Int, sinceSeconds: Int?) async {
+        while !Task.isCancelled {
+            try? await Task.sleep(for: followPause)
+            guard !Task.isCancelled else { return }
+            guard !pollsStopped, !clusterUnreachable, connectionState == .connected else { continue }
+            let read = Task { await loadPodLogs(container: container, tailLines: tailLines,
+                                                sinceSeconds: sinceSeconds, follows: true) }
+            followRead = read
+            await withTaskCancellationHandler { await read.value } onCancel: { read.cancel() }
+        }
     }
 
     func deletePod(_ pod: K8sPod) async {
@@ -2506,7 +2712,7 @@ final class AppState {
             await loadResourcesForCurrentType()
         refreshSidebarCounts()
         } catch {
-            showToast("Delete failed: \(error.localizedDescription)", isError: true)
+            reportFailedWrite("Delete failed", error)
         }
     }
 
@@ -2591,11 +2797,22 @@ final class AppState {
         }
     }
 
-    func refreshCurrentResource() async {
-        let ownsFlag = !userRefreshInFlight
+    /// `quietly` is for a refresh nobody asked for: no spinner and no message, and
+    /// the watch starts anew.
+    func refreshCurrentResource(quietly: Bool = false) async {
+        let ownsFlag = !userRefreshInFlight && !quietly
         if ownsFlag { userRefreshInFlight = true }
         defer { if ownsFlag { userRefreshInFlight = false } }
-        await loadResourcesForCurrentType(restartWatch: false)
+        await loadResourcesForCurrentType(restartWatch: quietly, quietly: quietly)
+
+        // The values too, when a save has shown that they are old.
+        if selectedResourceType == .secrets, let secret = selectedSecret, staleSecret == secretKey(secret), !isLocked {
+            await loadSecretData()
+        }
+        if selectedResourceType == .configmaps, let cm = selectedConfigMap,
+           unanswered.contains(configMapKey(cm.namespace, cm.name)) {
+            await loadConfigMapData()
+        }
 
         // Keep the detail pane pointing at the refreshed copy of whatever is open,
         // matched by id — the value will have changed.
@@ -2725,15 +2942,18 @@ final class AppState {
             clearChanges()
             await loadSecretData()
         } catch {
-            // Keep the staged edits. The write was atomic, so nothing was applied —
-            // discarding them here would destroy work the user can still retry.
+            // Keep the staged edits: discarding them here would destroy work the
+            // user can still retry.
             if case K8sError.requestFailed(409, _) = error {
+                let mine = unanswered.contains(secretKey(secret)) ? Self.perhapsMine : ""
+                staleSecret = secretKey(secret)
                 showToast(
-                    "\(secret.name) changed in the cluster since you opened it. Reload to see the current values, then re-apply.",
+                    "\(secret.name) changed in the cluster since you opened it\(mine). Reload to see the current values, then re-apply.",
                     isError: true
                 )
             } else {
-                showToast("Save failed — your changes are still staged: \(error.localizedDescription)", isError: true)
+                if case K8sError.writeUnanswered = error { staleSecret = secretKey(secret) }
+                reportFailedWrite("Save failed", error, to: secretKey(secret), kept: "Your changes are still staged.")
             }
         }
     }
@@ -2761,6 +2981,42 @@ final class AppState {
         modifications = [:]
         deletions = []
         additions = [:]
+    }
+
+    // MARK: - Writes without an answer
+
+    /// What was written to when the answer got lost. The write may have arrived,
+    /// so a conflict on the next try may well be the user's own.
+    private var unanswered: Set<String> = []
+    private static let perhapsMine = ", perhaps by your own change before the connection broke"
+    /// The secret whose values on screen are known to be old. A refresh reads it again.
+    private var staleSecret: String?
+
+    private func configMapKey(_ namespace: String, _ name: String) -> String { "\(context)|configmap|\(namespace)|\(name)" }
+
+    /// Never says "failed" of a write that may have arrived.
+    private func reportFailedWrite(_ what: String, _ error: Error, to target: String? = nil, kept: String? = nil) {
+        var text = error.localizedDescription
+        switch error {
+        case K8sError.writeUnanswered:
+            if let target { unanswered.insert(target) }
+        case K8sError.jobStartUnanswered: break
+        default: text = "\(what): \(text)"
+        }
+        showToast([text, kept].compactMap { $0 }.joined(separator: " "), isError: true)
+    }
+
+    /// Staged edits that the cluster has by now are no longer changes.
+    private func dropArrivedEdits() {
+        let stored = Dictionary(uniqueKeysWithValues: secretData.map { ($0.key, $0) })
+        func arrived(_ key: String, _ value: String) -> Bool { stored[key].map { !$0.isBinary && $0.value == value } ?? false }
+        let before = changeCount
+        modifications = modifications.filter { !arrived($0.key, $0.value) }
+        additions = additions.filter { !arrived($0.key, $0.value) }
+        deletions = deletions.filter { stored[$0] != nil }
+        guard before > 0 else { return }
+        // All in one write, so all of them arrived or none.
+        showToast(hasChanges ? "Your change had not arrived. It is still staged." : "Your change had arrived.")
     }
 
     // MARK: - Auto-lock

@@ -20,11 +20,7 @@ struct DeploymentDetailView: View {
                 // list this sat beside "No Deployments" telling the user to choose
                 // from nothing — two placeholders contradicting each other.
                 if !state.deployments.isEmpty {
-                    ContentUnavailableView {
-                        Label("Select a Deployment", systemImage: "shippingbox")
-                    } description: {
-                        Text("Choose a deployment to view its details.")
-                    }
+                    NothingSelected(type: .deployments)
                 } else {
                     Color.clear
                 }
@@ -37,12 +33,11 @@ struct DeploymentDetailView: View {
     @ViewBuilder
     private func deploymentDetail(_ dep: K8sDeployment) -> some View {
         VStack(spacing: 0) {
-            VStack(alignment: .leading, spacing: 8) {
-                DetailBreadcrumb(type: "deployments", namespace: dep.namespace)
-                headerSection(dep)
+            DetailHeader(type: "deployments", namespace: dep.namespace, name: dep.name) {
+                statusBadge(dep)
+            } actions: {
+                headerActions(dep)
             }
-            .padding(.horizontal, 24)
-            .padding(.top, 16)
 
             // The rollout banner stays above the tabs: an in-flight write is
             // never allowed to hide behind a tab the user isn't on. A rollout
@@ -65,7 +60,7 @@ struct DeploymentDetailView: View {
 
             switch state.deploymentDetailTab {
             case .overview:
-                ScrollView {
+                SteadyScroll {
                     VStack(alignment: .leading, spacing: 20) {
                         statTiles(dep)
                         scaleSection(dep)
@@ -76,7 +71,7 @@ struct DeploymentDetailView: View {
                     .padding(24)
                 }
             case .events:
-                ScrollView {
+                SteadyScroll {
                     VStack(alignment: .leading, spacing: 20) {
                         eventsBlock
                     }
@@ -103,10 +98,7 @@ struct DeploymentDetailView: View {
 
     @ViewBuilder
     private var eventsBlock: some View {
-        if !state.events.isEmpty {
-            Divider()
-            eventsSection
-        }
+        if !state.events.isEmpty { eventsSection }
     }
 
     /// A rollout the cluster is doing on its own — same banner, nothing to
@@ -132,32 +124,6 @@ struct DeploymentDetailView: View {
     }
 
     // MARK: - Sections
-
-    private func headerSection(_ dep: K8sDeployment) -> some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 16) {
-                headerInfo(dep)
-                Spacer(minLength: 12)
-                headerActions(dep)
-            }
-            VStack(alignment: .leading, spacing: 10) {
-                headerInfo(dep)
-                HStack(spacing: 8) { headerActions(dep) }
-            }
-        }
-    }
-
-    private func headerInfo(_ dep: K8sDeployment) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(dep.name)
-                .font(.system(size: 17, weight: .bold, design: .monospaced))
-                .kerning(-0.25)
-                .fullName()
-            HStack(spacing: 12) {
-                statusBadge(dep)
-            }
-        }
-    }
 
     @ViewBuilder
     private func headerActions(_ dep: K8sDeployment) -> some View {
@@ -227,7 +193,7 @@ struct DeploymentDetailView: View {
     }
 
     private func statTiles(_ dep: K8sDeployment) -> some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 130), spacing: 10)], spacing: 10) {
+        StatGrid {
             StatCard(label: "Ready", value: "\(dep.readyReplicas)", suffix: " / \(dep.replicas)",
                      valueColor: dep.readyReplicas < dep.replicas ? Theme.warn : nil)
             let agg = state.aggregateMetrics(of: dep)
@@ -413,19 +379,19 @@ struct DeploymentDetailView: View {
                 .foregroundStyle(Theme.text3)
                 .padding(.bottom, 4)
             ForEach(Array(dep.images.enumerated()), id: \.offset) { i, image in
-                KVDetailRow(label: i == 0 ? "Image" : "", value: image)
+                KVDetailRow(label: i == 0 ? "Image" : "", value: image, whole: true)
             }
             KVDetailRow(label: "Strategy", value: dep.strategy.isEmpty ? "—" : dep.strategy)
             KVDetailRow(label: "Selector",
                         value: dep.labels["app"].map { "app=\($0)" } ?? "—")
-            KVDetailRow(label: "Requests / Limits", value: state.requestsSummary(of: dep) ?? "—")
+            KVDetailRow(label: "Requests / Limits", value: state.requestsSummary(of: dep) ?? "—", whole: true)
             if !dep.conditions.isEmpty {
                 HStack(alignment: .firstTextBaseline, spacing: 12) {
                     Text("Conditions")
-                        .font(.system(size: 12))
-                        .foregroundStyle(Theme.text2)
-                        .frame(width: 130, alignment: .leading)
-                    HStack(spacing: 6) {
+                        .font(.system(size: 12.5))
+                        .foregroundStyle(Theme.text3)
+                        .frame(width: KVDetailRow.labelWidth, alignment: .leading)
+                    FlowLine(spacing: 6, lineSpacing: 6) {
                         ForEach(dep.conditions, id: \.self) { cond in
                             StatusPill(text: cond.type,
                                        color: cond.status == "True" ? Theme.ok : Theme.bad)
@@ -438,12 +404,16 @@ struct DeploymentDetailView: View {
                     Text("\(cond.type): \(cond.message)")
                         .font(.system(size: 11.5, design: .monospaced))
                         .foregroundStyle(Theme.bad)
-                        .padding(.leading, 142)
+                        .padding(.leading, KVDetailRow.labelWidth + 12)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
         }
     }
+
+    /// The column of the "Open" buttons, with room for one. The heading keeps
+    /// the same width free, so READY and RESTARTS stand over their numbers.
+    private static let openWidth: CGFloat = 64
 
     /// The prototype's PODS table: this deployment's pods with a jump link.
     @ViewBuilder
@@ -458,9 +428,9 @@ struct DeploymentDetailView: View {
                     .padding(.bottom, 4)
                 HStack(spacing: 12) {
                     Text("NAME").frame(maxWidth: .infinity, alignment: .leading)
-                    Text("READY").frame(width: 54, alignment: .leading)
-                    Text("RESTARTS").frame(width: 72, alignment: .leading)
-                    Spacer().frame(width: 56)
+                    Text("READY").rowPart("pods READY").frame(width: 54, alignment: .leading)
+                    Text("RESTARTS").rowPart("pods RESTARTS").frame(width: 72, alignment: .leading)
+                    Color.clear.frame(width: Self.openWidth, height: 1)
                 }
                 .font(.system(size: 10.5, weight: .semibold))
                 .kerning(0.5)
@@ -475,10 +445,12 @@ struct DeploymentDetailView: View {
                         Text(pod.ready)
                             .font(.system(size: 12, design: .monospaced))
                             .foregroundStyle(Theme.text2)
+                            .rowPart("pods ready \(pod.name)")
                             .frame(width: 54, alignment: .leading)
                         Text("\(pod.restarts)")
                             .font(.system(size: 12, design: .monospaced))
                             .foregroundStyle(pod.restarts > 5 ? Theme.bad : Theme.text2)
+                            .rowPart("pods restarts \(pod.name)")
                             .frame(width: 72, alignment: .leading)
                         Button("Open") {
                             Task {
@@ -488,6 +460,9 @@ struct DeploymentDetailView: View {
                             }
                         }
                         .buttonStyle(Theme.SoftPill())
+                        .fixedSize()
+                        .rowPart("pods open \(pod.name)")
+                        .frame(width: Self.openWidth, alignment: .trailing)
                     }
                     .padding(.vertical, 3)
                 }
@@ -578,15 +553,16 @@ struct EventsSectionView: View {
                 Text(event.message)
                     .font(.system(size: 11, design: .monospaced))
                     .foregroundStyle(Theme.text2)
-                    .lineLimit(3)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .rowPart("event message")
             }
-
-            Spacer()
+            .frame(maxWidth: .infinity, alignment: .leading)
 
             if let last = event.lastSeen {
                 Text(formatAge(last))
                     .font(.system(size: 10.5, design: .monospaced))
                     .foregroundStyle(Theme.text3)
+                    .fixedSize()
             }
         }
         .padding(8)
@@ -618,7 +594,10 @@ struct FlowLayout: Layout {
     }
 
     private func arrange(proposal: ProposedViewSize, subviews: Subviews) -> (size: CGSize, positions: [CGPoint]) {
-        let maxWidth = proposal.width ?? .infinity
+        // No width offered: one line. The size it answers is always finite,
+        // because a view that calls itself infinitely wide stops the app later.
+        let maxWidth = proposal.width.map { $0.isNaN ? .infinity : $0 } ?? .infinity
+        var widest: CGFloat = 0
         var positions: [CGPoint] = []
         var x: CGFloat = 0
         var y: CGFloat = 0
@@ -632,10 +611,11 @@ struct FlowLayout: Layout {
                 rowHeight = 0
             }
             positions.append(CGPoint(x: x, y: y))
+            widest = max(widest, x + size.width)
             rowHeight = max(rowHeight, size.height)
             x += size.width + spacing
         }
 
-        return (CGSize(width: maxWidth, height: y + rowHeight), positions)
+        return (CGSize(width: maxWidth.isFinite ? max(0, maxWidth) : widest, height: y + rowHeight), positions)
     }
 }

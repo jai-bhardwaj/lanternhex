@@ -5,6 +5,7 @@ struct ContentView: View {
     /// The launch sequence owns the window until it has actually played —
     /// connecting to a local cluster takes ~200ms, which is not a launch
     /// experience, it's a flicker.
+    @State private var windowHeight: CGFloat = .infinity
     @State private var bootDone = false
     /// The app is not in the view tree until the launch hands over — connect()
     /// finishes long before the sequence does, and without this the whole
@@ -83,168 +84,6 @@ struct ContentView: View {
                         .transition(.opacity)
                         .zIndex(2)
                 }
-
-                // ⌘K command palette.
-                //
-                // Every floating layer below owns its animation, scoped to its
-                // own `ZStack`. Driving them from a modifier on the app's root
-                // put each open and close in the same transaction as whatever
-                // else was changing — and this app polls the cluster every
-                // second, so a refresh landing mid-transition would interrupt
-                // it. That is what made closing a panel look like it stuttered.
-                ZStack {
-                    if state.paletteOpen {
-                        scrim { state.paletteOpen = false }
-                        CommandPaletteView()
-                            .padding(.top, 60)
-                            .frame(maxHeight: .infinity, alignment: .top)
-                            .transition(.opacity.combined(with: .move(edge: .top)))
-                    }
-                }
-                .animation(Motion.panel, value: state.paletteOpen)
-
-                // Settings — an in-window glass panel, not an NSSheet: sheets
-                // are separate windows, so material glass there would sample
-                // the desktop instead of our canvas.
-                ZStack {
-                    if state.settingsOpen {
-                        scrim { state.settingsOpen = false }
-                        SettingsView()
-                            .padding(28)
-                            .transition(.scale(scale: 0.96).combined(with: .opacity))
-                    }
-                }
-                .animation(Motion.panel, value: state.settingsOpen)
-
-                // The YAML editor: a panel on the canvas like settings and
-                // confirmations, never an NSSheet — a sheet is its own window,
-                // so glass in it samples the desktop instead of this canvas.
-                ZStack {
-                    if state.showYAMLEditor {
-                        scrim { state.requestCloseYAMLEditor() }
-                        YAMLEditorView()
-                            .transition(.scale(scale: 0.96).combined(with: .opacity))
-                    }
-                }
-                .animation(Motion.panel, value: state.showYAMLEditor)
-
-                // Confirm dialog — same reasoning as settings.
-                ZStack {
-                    if let action = state.confirmAction {
-                        scrim { state.cancelConfirmation() }
-                        ConfirmDialogView(action: action)
-                            .transition(.scale(scale: 0.96).combined(with: .opacity))
-                    }
-                }
-                .animation(Motion.panel, value: state.confirmAction != nil)
-
-                // Namespace menu — hangs from the toolbar pill, drawn on our
-                // own canvas rather than in a native popover.
-                ZStack {
-                    if state.namespaceMenuOpen {
-                        Color.black.opacity(0.001)
-                            .ignoresSafeArea()
-                            .onTapGesture { state.namespaceMenuOpen = false }
-                        NamespaceMenuPanel()
-                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                            .offset(x: namespaceMenuOrigin.x, y: namespaceMenuOrigin.y)
-                            .ignoresSafeArea()
-                            .transition(.scale(scale: 0.96, anchor: .topLeading).combined(with: .opacity))
-                    }
-                }
-                .animation(Motion.panel, value: state.namespaceMenuOpen)
-
-                // Cluster switcher — rises from the status bar it was clicked
-                // in (the VS Code quick-pick pattern). No scrim: a transparent
-                // tap-catcher closes it, the canvas stays undimmed.
-                ZStack {
-                    if state.clusterSwitcherOpen {
-                        Color.black.opacity(0.001)
-                            .ignoresSafeArea()
-                            .onTapGesture { state.clusterSwitcherOpen = false }
-                        // Esc closes it even when nothing in it has focus (with
-                        // a few clusters there is no search field to hold it).
-                        // Not while the tour has it open: Esc there ends the
-                        // tour, rather than closing the panel under its card.
-                        Button("") { state.clusterSwitcherOpen = false }
-                            .keyboardShortcut(.cancelAction)
-                            .disabled(state.tourStep != nil)
-                            .hidden()
-                        if state.clusterSwitcherFromToolbar {
-                            // Opened from the toolbar pill or ⌃⌘K: hangs from
-                            // the pill, like the namespace menu beside it.
-                            ClusterSwitcherPanel()
-                                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                                .offset(x: clusterMenuOrigin.x, y: clusterMenuOrigin.y)
-                                .ignoresSafeArea()
-                                .transition(.scale(scale: 0.96, anchor: .topLeading).combined(with: .opacity))
-                        } else {
-                            ClusterSwitcherPanel()
-                                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
-                                .padding(.leading, 10)
-                                .padding(.bottom, 8)
-                                // The same grammar as the namespace menu: it grows
-                                // from the corner it is anchored to, rather than
-                                // sliding in from off-screen.
-                                .transition(.scale(scale: 0.96, anchor: .bottomLeading).combined(with: .opacity))
-                        }
-                    }
-                }
-                .animation(Motion.panel, value: state.clusterSwitcherOpen)
-
-                // First run / what's new — the app introducing itself.
-                if showFirstRun {
-                    scrim {}
-                    FirstRunView(
-                        contexts: state.availableContexts,
-                        onPick: { ctx in
-                            Welcome.completeFirstRun()
-                            withAnimation(Theme.easeOut) { showFirstRun = false }
-                            Task {
-                                await state.switchContext(ctx)
-                                await startTour()
-                            }
-                        },
-                        onSkip: {
-                            Welcome.completeFirstRun()
-                            withAnimation(Theme.easeOut) { showFirstRun = false }
-                            Task { await startTour() }
-                        })
-                        .transition(.scale(scale: 0.94).combined(with: .opacity))
-                } else if showWhatsNew {
-                    scrim {}
-                    WhatsNewView { takeTour in
-                        Welcome.markVersionSeen()
-                        withAnimation(Theme.easeOut) { showWhatsNew = false }
-                        // Skipping is an answer, not a deferral: recording it
-                        // stops the app asking again on the next patch.
-                        if !takeTour { Welcome.completeTour() }
-                        if takeTour {
-                            Task {
-                                // Let the panel clear before the spotlight lands.
-                                try? await Task.sleep(for: .milliseconds(320))
-                                withAnimation(Theme.easeOut) { state.tourStep = 0 }
-                            }
-                        }
-                    }
-                    .transition(.scale(scale: 0.94).combined(with: .opacity))
-                }
-
-                // Toast overlay
-                if let msg = state.toastMessage {
-                    VStack {
-                        Spacer()
-                        HStack {
-                            Spacer()
-                            ToastView(message: msg, isError: state.toastIsError,
-                                      onClose: state.toastIsError ? { state.dismissToast() } : nil)
-                                .padding(.horizontal, 20)
-                                .padding(.bottom, 40)
-                        }
-                    }
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
-                    .animation(Theme.spring, value: state.toastMessage)
-                }
             }
             .frame(maxHeight: .infinity)
             .overlayPreferenceValue(MarkSlotKey.self) { slots in
@@ -255,6 +94,14 @@ struct ContentView: View {
             StatusBarView()
                 .opacity(appVisible ? 1 : 0)
             }
+        }
+        // Over the whole window, status bar included, and outside the layout of
+        // the screen below: a panel that is taller than its space used to push
+        // that screen up behind it.
+        .overlay {
+            panels
+                .opacity(bootDone ? 1 : 0)
+                .allowsHitTesting(bootDone)
         }
         .overlayPreferenceValue(TourSpotKey.self) { spots in
             // At window level on purpose: the tour spotlights the status bar
@@ -275,6 +122,14 @@ struct ContentView: View {
             .ignoresSafeArea()
         }
         .toolbarBackground(.hidden, for: .windowToolbar)
+        // Small windows hang below the toolbar, so what counts is the height
+        // from there down: one that is 40 less stays inside this window.
+        .background {
+            GeometryReader { geo in
+                Color.clear.onChange(of: geo.size.height, initial: true) { _, height in windowHeight = height }
+            }
+        }
+        .environment(\.windowHeight, windowHeight)
         // Every accent in this window follows its cluster's canvas.
         .environment(\.clusterAccent, state.clusterTint.accent(scheme))
         .sheet(isPresented: Binding(
@@ -537,6 +392,180 @@ struct ContentView: View {
     /// through the flight instead of being re-laid-out every frame.
     private static let markSize: CGFloat = 168
 
+    /// Everything that floats over the screen. It lies below the toolbar, and
+    /// every centred panel keeps `Theme.panelMargin` to its edges.
+    private var panels: some View {
+        ZStack {
+            // ⌘K command palette.
+            //
+            // Every floating layer below owns its animation, scoped to its
+            // own `ZStack`. Driving them from a modifier on the app's root
+            // put each open and close in the same transaction as whatever
+            // else was changing — and this app polls the cluster every
+            // second, so a refresh landing mid-transition would interrupt
+            // it. That is what made closing a panel look like it stuttered.
+            ZStack {
+                if state.paletteOpen {
+                    scrim { state.paletteOpen = false }
+                    CommandPaletteView()
+                        .padding(.top, 60)
+                        .frame(maxHeight: .infinity, alignment: .top)
+                        .transition(.opacity.combined(with: .move(edge: .top)))
+                }
+            }
+            .animation(Motion.panel, value: state.paletteOpen)
+
+            // Settings — an in-window glass panel, not an NSSheet: sheets
+            // are separate windows, so material glass there would sample
+            // the desktop instead of our canvas.
+            ZStack {
+                if state.settingsOpen {
+                    scrim { state.settingsOpen = false }
+                    SettingsView()
+                        .padding(Theme.panelMargin)
+                        .transition(.scale(scale: 0.96).combined(with: .opacity))
+                }
+            }
+            .animation(Motion.panel, value: state.settingsOpen)
+
+            // The YAML editor: a panel on the canvas like settings and
+            // confirmations, never an NSSheet — a sheet is its own window,
+            // so glass in it samples the desktop instead of this canvas.
+            ZStack {
+                if state.showYAMLEditor {
+                    scrim { state.requestCloseYAMLEditor() }
+                    YAMLEditorView()
+                        .padding(.vertical, Theme.panelMargin)
+                        .padding(.horizontal, 24)
+                        .transition(.scale(scale: 0.96).combined(with: .opacity))
+                }
+            }
+            .animation(Motion.panel, value: state.showYAMLEditor)
+
+            // Confirm dialog — same reasoning as settings.
+            ZStack {
+                if let action = state.confirmAction {
+                    scrim { state.cancelConfirmation() }
+                    ConfirmDialogView(action: action)
+                        .padding(Theme.panelMargin)
+                        .transition(.scale(scale: 0.96).combined(with: .opacity))
+                }
+            }
+            .animation(Motion.panel, value: state.confirmAction != nil)
+
+            // Namespace menu — hangs from the toolbar pill, drawn on our
+            // own canvas rather than in a native popover.
+            ZStack {
+                if state.namespaceMenuOpen {
+                    Color.black.opacity(0.001)
+                        .ignoresSafeArea()
+                        .onTapGesture { state.namespaceMenuOpen = false }
+                    NamespaceMenuPanel()
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                        .offset(x: namespaceMenuOrigin.x, y: namespaceMenuOrigin.y)
+                        .ignoresSafeArea()
+                        .transition(.scale(scale: 0.96, anchor: .topLeading).combined(with: .opacity))
+                }
+            }
+            .animation(Motion.panel, value: state.namespaceMenuOpen)
+
+            // Cluster switcher — rises from the status bar it was clicked
+            // in (the VS Code quick-pick pattern). No scrim: a transparent
+            // tap-catcher closes it, the canvas stays undimmed.
+            ZStack {
+                if state.clusterSwitcherOpen {
+                    Color.black.opacity(0.001)
+                        .ignoresSafeArea()
+                        .onTapGesture { state.clusterSwitcherOpen = false }
+                    // Esc closes it even when nothing in it has focus (with
+                    // a few clusters there is no search field to hold it).
+                    // Not while the tour has it open: Esc there ends the
+                    // tour, rather than closing the panel under its card.
+                    Button("") { state.clusterSwitcherOpen = false }
+                        .keyboardShortcut(.cancelAction)
+                        .disabled(state.tourStep != nil)
+                        .hidden()
+                    if state.clusterSwitcherFromToolbar {
+                        // Opened from the toolbar pill or ⌃⌘K: hangs from
+                        // the pill, like the namespace menu beside it.
+                        ClusterSwitcherPanel()
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                            .offset(x: clusterMenuOrigin.x, y: clusterMenuOrigin.y)
+                            .ignoresSafeArea()
+                            .transition(.scale(scale: 0.96, anchor: .topLeading).combined(with: .opacity))
+                    } else {
+                        ClusterSwitcherPanel()
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+                            .padding(.leading, 10)
+                            .padding(.bottom, 8 + StatusBarView.height)
+                            // The same grammar as the namespace menu: it grows
+                            // from the corner it is anchored to, rather than
+                            // sliding in from off-screen.
+                            .transition(.scale(scale: 0.96, anchor: .bottomLeading).combined(with: .opacity))
+                    }
+                }
+            }
+            .animation(Motion.panel, value: state.clusterSwitcherOpen)
+
+            // First run / what's new — the app introducing itself.
+            if showFirstRun {
+                scrim {}
+                FirstRunView(
+                    contexts: state.availableContexts,
+                    onPick: { ctx in
+                        Welcome.completeFirstRun()
+                        withAnimation(Theme.easeOut) { showFirstRun = false }
+                        Task {
+                            await state.switchContext(ctx)
+                            await startTour()
+                        }
+                    },
+                    onSkip: {
+                        Welcome.completeFirstRun()
+                        withAnimation(Theme.easeOut) { showFirstRun = false }
+                        Task { await startTour() }
+                    })
+                    .padding(Theme.panelMargin)
+                    .transition(.scale(scale: 0.94).combined(with: .opacity))
+            } else if showWhatsNew {
+                scrim {}
+                WhatsNewView { takeTour in
+                    Welcome.markVersionSeen()
+                    withAnimation(Theme.easeOut) { showWhatsNew = false }
+                    // Skipping is an answer, not a deferral: recording it
+                    // stops the app asking again on the next patch.
+                    if !takeTour { Welcome.completeTour() }
+                    if takeTour {
+                        Task {
+                            // Let the panel clear before the spotlight lands.
+                            try? await Task.sleep(for: .milliseconds(320))
+                            withAnimation(Theme.easeOut) { state.tourStep = 0 }
+                        }
+                    }
+                }
+                .padding(Theme.panelMargin)
+                .transition(.scale(scale: 0.94).combined(with: .opacity))
+            }
+
+            // Toast overlay
+            if let msg = state.toastMessage {
+                VStack {
+                    Spacer()
+                    HStack {
+                        Spacer()
+                        ToastView(message: msg, isError: state.toastIsError,
+                                  onClose: state.toastIsError ? { state.dismissToast() } : nil)
+                            .padding(.horizontal, 20)
+                            .padding(.bottom, 40 + StatusBarView.height)
+                    }
+                }
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+                .animation(Theme.spring, value: state.toastMessage)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
     /// The dim behind any floating panel: gentle, so the canvas stays alive
     /// behind the glass (the prototype's 34% scrim rule).
     private func scrim(dismiss: @escaping () -> Void) -> some View {
@@ -554,6 +583,10 @@ struct ContentView: View {
             Text("Reaching \(state.context.isEmpty ? "your cluster" : state.context)")
                 .font(.system(size: 18, weight: .light))
                 .foregroundStyle(Theme.text2)
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .tip(state.context)
+                .padding(.horizontal, DetailMetrics.edge)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
@@ -584,13 +617,15 @@ struct ContentView: View {
                     OverviewView()
                 case .events:
                     EventsFeedView()
+                        .environment(\.listRowsWidth, contentWidth - sidebarWidth - ListMetrics.scroller)
                 case .resource:
                     if contentWidth < 780 {
                         compactResource
                     } else {
                         HStack(spacing: 0) {
                             contentColumn
-                                .frame(width: contentWidth < 1120 ? 280 : 320)
+                                .environment(\.listRowsWidth, listWidth - ListMetrics.scroller)
+                                .frame(width: listWidth)
                                 .frame(maxHeight: .infinity, alignment: .top)
                             detailColumn
                                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -621,6 +656,14 @@ struct ContentView: View {
         .toolbarBackground(.hidden, for: .windowToolbar)
     }
 
+    private var listWidth: CGFloat {
+        ListMetrics.listWidth(window: contentWidth, sidebar: sidebarWidth)
+    }
+
+    private var sidebarWidth: CGFloat {
+        contentWidth < 980 || state.sidebarCollapsed ? VNextSidebar.collapsedWidth : VNextSidebar.expandedWidth
+    }
+
     /// Single-pane resources below ~780pt: the list fills the pane; selecting
     /// pushes the detail with a back chevron, like the prototype's compact
     /// media query.
@@ -644,7 +687,7 @@ struct ContentView: View {
                     .buttonStyle(.plain)
                     Spacer()
                 }
-                .padding(.horizontal, 16)
+                .padding(.horizontal, DetailMetrics.edge)
                 .padding(.top, 10)
                 detailColumn
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -652,6 +695,7 @@ struct ContentView: View {
             .transition(.move(edge: .trailing).combined(with: .opacity))
         } else {
             contentColumn
+                .environment(\.listRowsWidth, contentWidth - sidebarWidth - ListMetrics.scroller)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                 .transition(.move(edge: .leading).combined(with: .opacity))
         }
@@ -675,6 +719,8 @@ struct ContentView: View {
     /// pill] ————— [search pill] [settings]. Every control is a translucent
     /// capsule on the canvas (plain button styles — never native toolbar
     /// chrome), and the search is pushed flush right by a flexible spacer.
+    private var toolbarFit: ToolbarFit { ToolbarFit(window: contentWidth) }
+
     @ToolbarContentBuilder
     private var scopeToolbar: some ToolbarContent {
         ToolbarItem(placement: .navigation) {
@@ -698,11 +744,11 @@ struct ContentView: View {
         // (click "Connected · <ctx>"), and identity is already everywhere —
         // the tint paints the whole canvas.
         ToolbarItem(placement: .navigation) {
-            ClusterScopeButton()
+            ClusterScopeButton(fit: toolbarFit)
                 .modifier(LaunchHidden(shown: appVisible))
         }
         ToolbarItem(placement: .navigation) {
-            NamespaceScopeButton()
+            NamespaceScopeButton(fit: toolbarFit)
                 .modifier(LaunchHidden(shown: appVisible))
                 .tourSpot(.namespaceScope)
         }
@@ -716,31 +762,11 @@ struct ContentView: View {
             Button {
                 state.paletteOpen = true
             } label: {
-                HStack(spacing: 8) {
-                    Image(systemName: "magnifyingglass")
-                        .font(.system(size: 11))
-                        .foregroundStyle(Theme.text3)
-                    Text("Jump to any resource…")
-                        .font(.system(size: 12.5))
-                        .foregroundStyle(Theme.text3)
-                        .lineLimit(1)
-                        .padding(.trailing, 26)
-                    Text("⌘K")
-                        .font(.system(size: 10, weight: .semibold, design: .monospaced))
-                        .foregroundStyle(Theme.text2)
-                        .padding(.horizontal, 5)
-                        .padding(.vertical, 2)
-                        .background(Theme.raised, in: RoundedRectangle(cornerRadius: 4))
-                        .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(Theme.lineStrong, lineWidth: 1))
-                }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 5.5)
-                .background(Theme.inset, in: Capsule())
-                .overlay(Capsule().strokeBorder(Theme.line, lineWidth: 1))
-                .contentShape(Capsule())
+                ToolbarSearchPill(fit: toolbarFit)
             }
             .buttonStyle(.plain)
             .tip("Jump to any resource or action (⌘K)")
+            .accessibilityLabel("Jump to any resource")
             .modifier(LaunchHidden(shown: appVisible))
             .tourSpot(.search)
 
@@ -826,6 +852,56 @@ struct ModuleWashView: View {
     }
 }
 
+/// How much the titlebar says at a window's width. What does not fit there goes
+/// into the system's "»" menu, so nothing may ever be too wide: names have a
+/// greatest width, and the word "Namespace" and the search text go in time.
+enum ToolbarFit {
+    case small, narrow, full
+
+    init(window: CGFloat) {
+        self = window < 780 ? .small : window < 1080 ? .narrow : .full
+    }
+
+    var clusterName: CGFloat { self == .small ? 96 : self == .narrow ? 110 : 160 }
+    var namespaceName: CGFloat { self == .small ? 96 : self == .narrow ? 120 : 180 }
+}
+
+/// Opens ⌘K: the whole field, the magnifier with its keys, or the magnifier.
+struct ToolbarSearchPill: View {
+    let fit: ToolbarFit
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 11))
+                .foregroundStyle(Theme.text3)
+                .frame(minHeight: 16)
+            if fit == .full {
+                Text("Jump to any resource…")
+                    .font(.system(size: 12.5))
+                    .foregroundStyle(Theme.text3)
+                    .fixedSize()
+                    .padding(.trailing, 26)
+            }
+            if fit != .small {
+                Text("⌘K")
+                    .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                    .foregroundStyle(Theme.text2)
+                    .fixedSize()
+                    .padding(.horizontal, 5)
+                    .padding(.vertical, 2)
+                    .background(Theme.raised, in: RoundedRectangle(cornerRadius: 4))
+                    .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(Theme.lineStrong, lineWidth: 1))
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 5.5)
+        .background(Theme.inset, in: Capsule())
+        .overlay(Capsule().strokeBorder(Theme.line, lineWidth: 1))
+        .contentShape(Capsule())
+    }
+}
+
 /// The titlebar's pill grammar: a translucent capsule on the canvas with a
 /// soft ring — never native toolbar chrome. `strong` uses the stronger ring
 /// (the prototype's line-strong on the context/namespace pills).
@@ -848,6 +924,7 @@ struct TitlebarPill<Content: View>: View {
 /// never acted on by mistake. Opens the cluster switcher under it (also ⌃⌘K).
 /// The switcher used to be reachable only from the status bar's small text.
 struct ClusterScopeButton: View {
+    var fit = ToolbarFit.full
     @Environment(AppState.self) private var state
 
     var body: some View {
@@ -864,13 +941,14 @@ struct ClusterScopeButton: View {
                     .foregroundStyle(Theme.text)
                     .lineLimit(1)
                     .truncationMode(.middle)
-                    .frame(maxWidth: 160)
+                    .frame(maxWidth: fit.clusterName)
                     .fixedSize(horizontal: true, vertical: false)
                 if state.looksLikeProduction {
                     Text("PRODUCTION")
                         .font(.system(size: 9, weight: .bold))
                         .kerning(0.6)
                         .foregroundStyle(.white)
+                        .fixedSize()
                         .padding(.horizontal, 6)
                         .padding(.vertical, 2)
                         .background(Theme.bad, in: Capsule())
@@ -887,7 +965,7 @@ struct ClusterScopeButton: View {
             }
         }
         .buttonStyle(.plain)
-        .tip("Switch cluster (⌃⌘K)")
+        .tip(state.context.isEmpty ? "Switch cluster (⌃⌘K)" : "\(state.context)\nSwitch cluster (⌃⌘K)")
         .accessibilityLabel("Cluster: \(state.context)\(state.looksLikeProduction ? ", production" : "")")
         .accessibilityHint("Opens the cluster switcher")
     }
@@ -897,6 +975,7 @@ struct ClusterScopeButton: View {
 /// hundreds of namespaces, so the popover opens with a filter field focused,
 /// "All Namespaces" pinned above a scrolling, clipped list.
 struct NamespaceScopeButton: View {
+    var fit = ToolbarFit.full
     @Environment(AppState.self) private var state
 
     var body: some View {
@@ -910,16 +989,18 @@ struct NamespaceScopeButton: View {
                 Image(systemName: "square.3.layers.3d")
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(state.clusterTint.color)
-                Text("Namespace")
-                    .font(.system(size: 12.5))
-                    .foregroundStyle(Theme.text2)
-                    .fixedSize()
+                if fit == .full {
+                    Text("Namespace")
+                        .font(.system(size: 12.5))
+                        .foregroundStyle(Theme.text2)
+                        .fixedSize()
+                }
                 Text(state.namespaceScopeName)
                     .font(.system(size: 12.5, weight: .semibold))
                     .foregroundStyle(Theme.text)
                     .lineLimit(1)
                     .truncationMode(.middle)
-                    .frame(maxWidth: 180)
+                    .frame(maxWidth: fit.namespaceName)
                     .fixedSize(horizontal: true, vertical: false)
                 Image(systemName: "chevron.down")
                     .font(.system(size: 8, weight: .semibold))
@@ -928,7 +1009,7 @@ struct NamespaceScopeButton: View {
             }
         }
         .buttonStyle(.plain)
-        .tip("Choose a namespace, or show all of them")
+        .tip("\(state.namespaceScopeName)\nChoose a namespace, or show all of them")
         .accessibilityLabel("Namespace: \(state.namespaceScopeName)")
         .accessibilityHint("Opens the namespace picker")
     }
@@ -1170,10 +1251,10 @@ struct NamespaceMenuPanel: View {
                         .font(.system(size: 10, weight: .semibold))
                         .foregroundStyle(accent)
                         .opacity(isCurrent ? 1 : 0)
-                    Text(verbatim: ResourceNameText.wrappable(name))
+                    Text(verbatim: name)
                         .font(.system(size: 12.5, weight: isCurrent ? .semibold : .regular))
                         .foregroundStyle(Theme.text)
-                        .resourceName(name)
+                        .resourceName(name, lines: 1)
                     Spacer(minLength: 8)
                     if let detail {
                         Text(detail)
@@ -1438,9 +1519,10 @@ struct ClusterSwitcherPanel: View {
                     Text(verbatim: ResourceNameText.wrappable(name))
                         .font(.system(size: 12.5, weight: isCurrent ? .semibold : .regular))
                         .foregroundStyle(Theme.text)
-                        .resourceName(name)
+                        .wholeClusterName(name)
                     if tint != nil, AppState.looksLikeProduction(name) {
                         Text("PROD")
+                            .fixedSize()
                             .font(.system(size: 8.5, weight: .bold))
                             .kerning(0.5)
                             .foregroundStyle(.white)

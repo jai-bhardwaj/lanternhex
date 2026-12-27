@@ -65,7 +65,7 @@ struct PodsListView: View {
                 Button("Show all") { state.podsUnhealthyOnly = false }
                     .buttonStyle(Theme.SoftPill())
             }
-            .padding(.horizontal, 16)
+            .listEdges()
             .padding(.bottom, 6)
         }
         List(state.filteredPods) { pod in
@@ -73,10 +73,9 @@ struct PodsListView: View {
                    showNamespace: state.allNamespaces)
                 .vnextRow(isSelected: state.selectedPod?.id == pod.id, hoverKey: pod.name)
                 .onTapGesture { state.selectedPod = pod }
-                .listRowBackground(Color.clear)
-                .listRowSeparatorTint(Theme.line)
-                .listRowInsets(EdgeInsets(top: 0, leading: 8, bottom: 0, trailing: 8))
+                .resourceListRow()
         }
+        .id(state.listIdentity(isEmpty: state.filteredPods.isEmpty))
         .vnextKeyboardSelection(items: state.filteredPods, selection: $state.selectedPod)
         .overlay {
             if let reason = state.listFailure(for: .pods) {
@@ -115,185 +114,60 @@ struct PodRow: View {
     var showNamespace = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            // Row 1: phase icon, name, phase badge, age
-            HStack(spacing: 8) {
-                phaseIcon
-                    .frame(width: 18)
-
-                Text(verbatim: ResourceNameText.wrappable(pod.name))
-                    .font(.system(size: 12.5, weight: .medium, design: .monospaced))
-                    .resourceName(pod.name)
-                    .layoutPriority(1)
-
-                Spacer(minLength: 4)
-
-                phaseBadge
-                    .fixedSize()
-
-                Text(pod.age)
-                    .font(.system(size: 11, design: .monospaced))
-                    .foregroundStyle(Theme.text3)
-                    .fixedSize()
-            }
-
-            // Row 2: namespace (all-namespaces view), then metrics chips for
-            // running pods. The namespace sits here rather than beside the
-            // name, where the two squeezed each other to "bro…kjh k8s…".
-            HStack(spacing: 8) {
-            if showNamespace { NamespaceBadge(name: pod.namespace).fixedSize() }
-            if let m = metrics, pod.phase.lowercased() == "running" {
-                // Degrade predictably in the 280pt column: drop the R/L
-                // badges before anything can crush or wrap.
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 12) {
-                        metricsChip(icon: "cpu", color: Theme.cpu, usage: m.totalCPU,
-                                    requestPct: m.cpuPercent(pod: pod),
-                                    limitPct: m.cpuLimitPercent(pod: pod))
-                        metricsChip(icon: "memorychip", color: Theme.memory, usage: m.totalMemory,
-                                    requestPct: m.memPercent(pod: pod),
-                                    limitPct: m.memLimitPercent(pod: pod))
-                        Spacer(minLength: 8)
-                        podInfoChips.fixedSize()
-                    }
-                    HStack(spacing: 10) {
-                        compactChip(icon: "cpu", color: Theme.cpu, usage: m.totalCPU)
-                        compactChip(icon: "memorychip", color: Theme.memory, usage: m.totalMemory)
-                        Spacer(minLength: 8)
-                        podInfoChips.fixedSize()
-                    }
-                }
-            } else {
-                // No metrics — still show ready/restarts/containers
-                podInfoChips.fixedSize()
-            }
-            }
+        let live = pod.phase.lowercased() == "running" ? metrics : nil
+        let cpuShare = live?.cpuShare(of: pod)
+        let memoryShare = live?.memoryShare(of: pod)
+        ListRow(name: pod.name, age: pod.age, namespace: showNamespace ? pod.namespace : nil,
+                dot: dotColor, columnsWidth: ListMetrics.pods,
+                spoken: spoken(live, cpuShare: cpuShare, memoryShare: memoryShare)) {
+            RowStatus(text: status, color: statusColor)
+            RowNumber(part: "ready", text: pod.ready, color: readyColor, width: ListMetrics.ready)
+            RowNumber(part: "restarts", text: pod.restarts == 0 ? "" : pod.restarts > 999 ? "999+" : String(pod.restarts),
+                      icon: "arrow.clockwise", color: pod.restarts > 5 ? Theme.bad : Theme.warn,
+                      width: ListMetrics.restarts, hint: pod.restarts > 999 ? "\(pod.restarts) restarts" : "")
+            RowNumber(part: "cpu", text: live.map { PodMetrics.cpuRowText($0.cpuMillis) } ?? "", icon: "cpu",
+                      color: Theme.cpu, width: ListMetrics.cpu,
+                      hint: [live.map { PodMetrics.cpuExactText($0.cpuMillis) }, cpuShare].compactMap { $0 }.joined(separator: ", "))
+            RowNumber(part: "memory", text: live?.totalMemory ?? "", icon: "memorychip",
+                      color: Theme.memory, width: ListMetrics.memory,
+                      hint: [live.map { PodMetrics.memoryExactText($0.memoryKi) }, memoryShare].compactMap { $0 }.joined(separator: ", "))
         }
-        .padding(.vertical, 4)
     }
 
-    // MARK: - Pod info chips
+    private var status: String { pod.isRestartLooping ? "CrashLoop" : pod.phase }
 
-    private var podInfoChips: some View {
-        HStack(spacing: 8) {
-            HStack(spacing: 3) {
-                Text(pod.ready)
-                Image(systemName: "checkmark.circle")
-                    .font(.system(size: 9))
-            }
-            .foregroundStyle(pod.phase == "Succeeded" ? Theme.text3
-                             : (pod.readyCount == pod.totalCount && pod.totalCount > 0 ? Theme.ok : Theme.warn))
-
-            if pod.restarts > 0 {
-                HStack(spacing: 3) {
-                    Text(verbatim: "\(pod.restarts)")
-                    Image(systemName: "arrow.clockwise")
-                        .font(.system(size: 9))
-                }
-                .foregroundStyle(pod.restarts > 5 ? Theme.bad : Theme.warn)
-            }
-
-            if pod.containers.count > 1 {
-                HStack(spacing: 3) {
-                    Text(verbatim: "\(pod.containers.count)")
-                    Image(systemName: "shippingbox")
-                        .font(.system(size: 9))
-                }
-                .foregroundStyle(Theme.text2)
-            }
-        }
-        .font(.system(size: 10.5, design: .monospaced))
-    }
-
-    // MARK: - Metrics chip
-
-    private func metricsChip(
-        icon: String,
-        color: Color,
-        usage: String,
-        requestPct: Int?,
-        limitPct: Int?
-    ) -> some View {
-        HStack(spacing: 5) {
-            Image(systemName: icon)
-                .font(.system(size: 9))
-                .foregroundStyle(color)
-
-            // Usage value
-            Text(usage)
-                .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
-                .lineLimit(1)
-                .foregroundStyle(color)
-
-            // Percentage badges: req% / lim%
-            if requestPct != nil || limitPct != nil {
-                HStack(spacing: 3) {
-                    if let rPct = requestPct {
-                        Text("R\(rPct)%")
-                            .foregroundStyle(pctColor(rPct))
-                    }
-                    if let lPct = limitPct {
-                        Text("L\(lPct)%")
-                            .foregroundStyle(pctColor(lPct))
-                    }
-                }
-                .font(.system(size: 10.5, weight: .bold, design: .monospaced))
-                .lineLimit(1)
-                .padding(.horizontal, 4)
-                .padding(.vertical, 1)
-                .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 3))
-            }
-        }
-        .font(.system(size: 10.5, design: .monospaced))
-        .fixedSize()
-        .padding(.horizontal, 6)
-        .padding(.vertical, 3)
-        .background(color.opacity(0.05), in: RoundedRectangle(cornerRadius: 5))
-    }
-
-    /// The chip without its R/L badges — the narrow fallback.
-    private func compactChip(icon: String, color: Color, usage: String) -> some View {
-        metricsChip(icon: icon, color: color, usage: usage, requestPct: nil, limitPct: nil)
-    }
-
-    private func pctColor(_ p: Int) -> Color { Theme.pressure(p) }
-
-    // MARK: - Phase icon & badge
-
-    @ViewBuilder
-    /// The prototype's `.pdot`: one 8pt dot, coloured by state. System symbols
-    /// — half-filled circles, clock faces, question marks — were a second
-    /// vocabulary next to the status pill already beside them, and they were
-    /// wearing system colours that ignore the canvas.
-    private var phaseIcon: some View {
-        Circle()
-            .fill(pod.isRestartLooping ? Theme.bad
-                  // A finished job pod has 0 ready containers by design.
-                  : (pod.readyCount == pod.totalCount || pod.phase == "Succeeded" ? phaseColor : Theme.warn))
-            .frame(width: 8, height: 8)
-    }
-
-
-    private var phaseBadge: some View {
-        // Short words like "Running"/"Succeeded" were free to hyphenate in a
-        // narrow column, same as the service type badge did.
-        Text(pod.isRestartLooping ? "CrashLoop" : pod.phase)
-            .font(.system(size: 10.5, weight: .medium, design: .monospaced))
-            .lineLimit(1)
-            .fixedSize()
-            .foregroundStyle(pod.isRestartLooping ? Theme.bad : phaseColor)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 3)
-            .background((pod.isRestartLooping ? Theme.bad : phaseColor).opacity(0.12), in: RoundedRectangle(cornerRadius: 6))
-    }
-
-    private var phaseColor: Color {
+    private var statusColor: Color {
+        if pod.isRestartLooping { return Theme.bad }
         switch pod.phase.lowercased() {
         case "running": return Theme.ok
         case "succeeded": return Theme.cpu
         case "pending": return Theme.warn
         case "failed": return Theme.bad
-        default: return .secondary
+        default: return Theme.text3
         }
+    }
+
+    /// The row's one dot. A running pod that is not wholly ready is yellow
+    /// here although its status word is green.
+    private var dotColor: Color {
+        pod.phase == "Running" && !pod.isRestartLooping && pod.readyCount < pod.totalCount ? Theme.warn : statusColor
+    }
+
+    private var readyColor: Color {
+        // A finished job pod has 0 ready containers by design.
+        if pod.phase == "Succeeded" || pod.totalCount == 0 { return Theme.text3 }
+        return pod.readyCount == pod.totalCount ? Theme.ok : Theme.warn
+    }
+
+    private func spoken(_ live: PodMetrics?, cpuShare: String?, memoryShare: String?) -> String {
+        var words = [pod.name]
+        if showNamespace { words.append(pod.namespace) }
+        words += [status, "\(pod.readyCount) of \(pod.totalCount) ready"]
+        if pod.restarts > 0 { words.append(pod.restarts == 1 ? "1 restart" : "\(pod.restarts) restarts") }
+        if pod.containers.count > 1 { words.append("\(pod.containers.count) containers") }
+        if let live {
+            words += ["CPU \(live.totalCPU)", cpuShare, "memory \(live.totalMemory)", memoryShare].compactMap { $0 }
+        }
+        return (words + ["age \(pod.age)"]).joined(separator: ", ")
     }
 }

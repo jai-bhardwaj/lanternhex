@@ -14,11 +14,12 @@ struct UpdateBannerView: View {
 
                     VStack(alignment: .leading, spacing: 1) {
                         Text("Update Available — v\(release.version)")
-                            .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                            .font(.system(size: 15, weight: .semibold))
+                            .lineLimit(1)
 
                         if let date = release.date {
                             Text(date)
-                                .font(.system(size: 10.5, design: .monospaced))
+                                .font(.system(size: 10.5))
                                 .foregroundStyle(Theme.text2)
                         }
                     }
@@ -29,7 +30,7 @@ struct UpdateBannerView: View {
                         ProgressView(value: checker.downloadProgress)
                             .frame(width: 100)
                         Text(verbatim: "\(Int(checker.downloadProgress * 100))%")
-                            .font(.system(size: 10.5, weight: .medium, design: .monospaced))
+                            .font(.system(size: 10.5, weight: .medium))
                             .foregroundStyle(Theme.text2)
                             .frame(width: 32, alignment: .trailing)
                     } else {
@@ -37,7 +38,7 @@ struct UpdateBannerView: View {
                             showDetails.toggle()
                         }
                         .buttonStyle(.plain)
-                        .font(.system(size: 11, design: .monospaced))
+                        .font(.system(size: 11))
                         .foregroundStyle(Theme.text2)
 
                         Button("Update") {
@@ -65,7 +66,7 @@ struct UpdateBannerView: View {
                     Divider()
                     ScrollView {
                         Text(release.notes)
-                            .font(.system(size: 11, design: .monospaced))
+                            .font(.system(size: 11))
                             .foregroundStyle(Theme.text2)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(12)
@@ -83,7 +84,7 @@ struct UpdateBannerView: View {
                     .font(.system(size: 12))
                     .foregroundStyle(Theme.warn)
                 Text(error)
-                    .font(.system(size: 11, design: .monospaced))
+                    .font(.system(size: 11))
                     .foregroundStyle(Theme.text2)
                 Spacer()
                 Button {
@@ -122,17 +123,17 @@ struct UpdateSheetView: View {
                         .foregroundStyle(Theme.cpu)
 
                     Text("\(AppConstants.appName) v\(release.version)")
-                        .font(.system(size: 17, weight: .bold, design: .monospaced))
+                        .font(.system(size: 15, weight: .semibold))
 
                     Text("You're on v\(AppConstants.version)")
-                        .font(.system(size: 11, design: .monospaced))
+                        .font(.system(size: 11))
                         .foregroundStyle(Theme.text2)
 
                     Divider()
 
                     ScrollView {
                         Text(release.notes)
-                            .font(.system(size: 12.5, design: .monospaced))
+                            .font(.system(size: 12.5))
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     .frame(maxHeight: 200)
@@ -141,13 +142,14 @@ struct UpdateSheetView: View {
                         VStack(spacing: 4) {
                             ProgressView(value: checker.downloadProgress)
                             Text("Downloading... \(Int(checker.downloadProgress * 100))%")
-                                .font(.system(size: 11, design: .monospaced))
+                                .font(.system(size: 11))
                                 .foregroundStyle(Theme.text2)
                         }
                     }
 
                     HStack {
                         Button("Later") { dismiss() }
+                            .buttonStyle(Theme.SoftPill())
                             .keyboardShortcut(.cancelAction)
 
                         Spacer()
@@ -167,13 +169,14 @@ struct UpdateSheetView: View {
                         .foregroundStyle(Theme.ok)
 
                     Text("You're up to date!")
-                        .font(.system(size: 15, weight: .semibold, design: .monospaced))
+                        .font(.system(size: 15, weight: .semibold))
 
                     Text("\(AppConstants.appName) v\(AppConstants.version) is the latest version.")
-                        .font(.system(size: 11, design: .monospaced))
+                        .font(.system(size: 11))
                         .foregroundStyle(Theme.text2)
 
                     Button("OK") { dismiss() }
+                        .buttonStyle(Theme.PrimaryPill())
                         .keyboardShortcut(.defaultAction)
                         .padding(.top, 8)
                 }
@@ -181,12 +184,11 @@ struct UpdateSheetView: View {
 
             if let error = checker.error {
                 Text(error)
-                    .font(.system(size: 11, design: .monospaced))
+                    .font(.system(size: 11))
                     .foregroundStyle(Theme.bad)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
-        .padding(24)
-        .frame(width: 400)
-        .background(Theme.CanvasBackground(tint: state.clusterTint, hero: false))
+        .sheetFrame(width: 400)
     }
 }

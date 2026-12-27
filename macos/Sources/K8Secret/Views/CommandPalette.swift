@@ -19,6 +19,8 @@ struct CommandPaletteView: View {
         let icon: String
         let title: String
         let subtitle: String
+        /// The cluster this row switches to: its name is never cut.
+        var cluster: String? = nil
         let run: @MainActor (AppState) async -> Void
     }
 
@@ -93,7 +95,7 @@ struct CommandPaletteView: View {
         }
         for ctx in state.availableContexts where ctx != state.context {
             consider(ctx, Item(id: "ctx/\(ctx)", icon: "arrow.left.arrow.right",
-                               title: "Switch cluster → \(ctx)", subtitle: "") { s in
+                               title: "Switch cluster → \(ctx)", subtitle: "", cluster: ctx) { s in
                 await s.switchContext(ctx)
             })
         }
@@ -162,8 +164,13 @@ struct CommandPaletteView: View {
                 .font(.system(size: 13))
                 .frame(width: 20)
                 .foregroundStyle(isHighlighted ? accent : Theme.text2)
-            Text(verbatim: ResourceNameText.wrappable(item.title))
-                .resourceName(item.title)
+            if let cluster = item.cluster {
+                Text(verbatim: ResourceNameText.wrappable(item.title))
+                    .wholeClusterName(cluster)
+            } else {
+                Text(verbatim: ResourceNameText.wrappable(item.title))
+                    .resourceName(item.title)
+            }
             Spacer()
             if !item.subtitle.isEmpty {
                 Text(item.subtitle)

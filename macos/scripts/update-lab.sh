@@ -2,7 +2,7 @@
 # Prove that older versions update to this checkout, and end with one app.
 #
 #   ./macos/scripts/update-lab.sh <version to pretend> <old source>...
-#   ./macos/scripts/update-lab.sh 0.7.4 /tmp/src-0.7.1 /tmp/src-0.7.2 /tmp/src-0.7.3
+#   ./macos/scripts/update-lab.sh 0.7.5 /tmp/src-0.7.1 /tmp/src-0.7.2 /tmp/src-0.7.3 /tmp/src-0.7.4
 #
 # An old source is a folder holding that version's macos/, for example from
 #   git archive v0.7.1 macos | tar -x -C /tmp/src-0.7.1

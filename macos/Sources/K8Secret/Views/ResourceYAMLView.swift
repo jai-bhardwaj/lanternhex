@@ -24,13 +24,24 @@ struct ResourceYAMLView: View {
         AppState.apiPath(for: type, namespace: namespace, name: name)
     }
 
+    /// Said beside the button, where it is read before the click. The editor has
+    /// to show the values: its text is what gets written back.
+    static func editNote(for type: ResourceType, canEdit: Bool) -> String? {
+        type == .secrets && canEdit ? "Edit shows all values until you close the editor." : nil
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
                 if type == .secrets {
-                    Label("Values redacted", systemImage: "eye.slash")
-                        .font(.system(size: 11))
-                        .foregroundStyle(Theme.text3)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Label("Values redacted", systemImage: "eye.slash")
+                        if let note = Self.editNote(for: type, canEdit: onEdit != nil) {
+                            Text(note).fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    .font(.system(size: 11))
+                    .foregroundStyle(Theme.text3)
                 }
                 Spacer()
                 if let onEdit {
@@ -55,7 +66,7 @@ struct ResourceYAMLView: View {
                 .buttonStyle(Theme.SoftPill())
                 .disabled(yaml.isEmpty)
             }
-            .padding(.horizontal, 20)
+            .padding(.horizontal, DetailMetrics.edge)
             .padding(.top, 12)
             .padding(.bottom, 8)
 
@@ -67,7 +78,7 @@ struct ResourceYAMLView: View {
                 Text(failure)
                     .font(.system(size: 12))
                     .foregroundStyle(Theme.bad)
-                    .padding(.horizontal, 20)
+                    .padding(.horizontal, DetailMetrics.edge)
             } else {
                 // A two-axis scroll view centres content smaller than itself,
                 // so a short manifest floated in the middle of the pane. The
@@ -80,16 +91,18 @@ struct ResourceYAMLView: View {
                         .textSelection(.enabled)
                         .padding(.horizontal, 16)
                         .padding(.vertical, 14)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(Theme.inset, in: RoundedRectangle(cornerRadius: 9))
-                        .overlay(RoundedRectangle(cornerRadius: 9)
-                            .strokeBorder(Theme.line, lineWidth: 1))
-                        .padding(.horizontal, 20)
-                        .padding(.bottom, 24)
                         .frame(minWidth: viewport.size.width, minHeight: viewport.size.height,
                                alignment: .topLeading)
                 }
                 }
+                // The box stands still between the pane's edges, and long lines
+                // scroll inside it.
+                .background(Theme.inset)
+                .clipShape(RoundedRectangle(cornerRadius: 9))
+                .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(Theme.line, lineWidth: 1))
+                .rowPart("yaml box")
+                .padding(.horizontal, DetailMetrics.edge)
+                .padding(.bottom, 16)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)

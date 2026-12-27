@@ -151,16 +151,16 @@ struct OverviewView: View {
     }
 
     var body: some View {
-        ScrollView {
+        SteadyScroll {
             VStack(alignment: .leading, spacing: 24) {
                 header
-                    .padding(.top, 8)
 
                 // Ring and verdict, compact: the answer to "is it OK?" at a
                 // glance, without taking the whole first screen.
                 HStack(spacing: 22) {
                     HealthRing(percent: healthPercent, numberSize: 28)
                         .frame(width: 112, height: 112)
+                        .rowPart("ring")
                     heroVerdict
                     Spacer(minLength: 0)
                 }
@@ -189,9 +189,8 @@ struct OverviewView: View {
                     }
                 }
 
-                // One grid: equal columns, equal heights (StatCard.height).
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 150, maximum: 260), spacing: 10, alignment: .top)],
-                          alignment: .leading, spacing: 10) {
+                // One grid: no card alone in a row, equal heights.
+                StatGrid {
                     // A list that could not be read shows "—", not "0 / 0".
                     statLink(help: "Open Deployments") {
                         Task { await state.selectDestination(.resource(.deployments)) }
@@ -241,7 +240,8 @@ struct OverviewView: View {
                     }
                 }
             }
-            .padding(20)
+            .listEdges()
+            .padding(.vertical, 20)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .navigationTitle("Overview")
@@ -253,17 +253,9 @@ struct OverviewView: View {
     /// right, the way Mail shows "Updated Just Now". This replaces the floating
     /// Scan button, which repeated the 10-second auto refresh and never said so.
     private var header: some View {
-        HStack(alignment: .bottom) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("\(state.context) · \(state.allNamespaces ? "all namespaces" : (state.selectedNamespace?.name ?? "—"))")
-                    .font(.system(size: 11.5))
-                    .foregroundStyle(Theme.text2)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                Text("Overview")
-                    .font(.system(size: 15, weight: .bold))
-                    .foregroundStyle(Theme.text)
-            }
+        HStack {
+            PageTitle(title: "Overview",
+                      subtitle: "\(state.context) · \(state.namespaceListRefused ? state.namespaceScopeName : "all namespaces")")
             Spacer(minLength: 12)
             if let updated = state.lastUpdated {
                 TimelineView(.periodic(from: .now, by: 1)) { _ in
@@ -272,6 +264,8 @@ struct OverviewView: View {
                         .font(.system(size: 11.5))
                         .foregroundStyle(Theme.text3)
                         .monospacedDigit()
+                        .fixedSize()
+                        .rowPart("updated")
                 }
             }
             Button {
@@ -281,6 +275,7 @@ struct OverviewView: View {
                     .font(.system(size: 12, weight: .semibold))
             }
             .buttonStyle(Theme.SoftPill())
+            .rowPart("refresh")
             .tip("Refresh now (⌘R). The Overview also refreshes every 10 seconds.")
             .accessibilityLabel("Refresh")
         }
@@ -298,6 +293,7 @@ struct OverviewView: View {
     private func section(_ title: String, @ViewBuilder content: () -> some View) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(title.uppercased())
+                .rowPart("heading \(title)")
                 .font(.system(size: 10, weight: .semibold))
                 .kerning(0.8)
                 .foregroundStyle(Theme.text3)
@@ -308,18 +304,42 @@ struct OverviewView: View {
     /// One finding: what, why, where, and the action that usually fixes or
     /// explains it, right on the row. Clicking the row opens it.
     private func attentionRow(_ item: Attention) -> some View {
+        // Two lines at every width; only the names are shortened.
         HStack(spacing: 9) {
             Button {
                 jump(to: item)
             } label: {
-                HStack(spacing: 9) {
-                    Circle().fill(Theme.bad).frame(width: 8, height: 8)
-                    Text(verbatim: ResourceNameText.wrappable(item.name))
-                        .font(.system(size: 12, weight: .semibold))
-                        .resourceName(item.name)
-                    StatusPill(text: item.why, color: Theme.bad)
-                    Spacer(minLength: 8)
-                    NamespaceBadge(name: item.namespace)
+                HStack(alignment: .top, spacing: 10) {
+                    Circle().fill(Theme.bad)
+                        .frame(width: 8, height: 8)
+                        .rowPart("attention dot \(item.id)")
+                        .padding(.top, 5)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(verbatim: item.name)
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(Theme.text)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                            .rowPart("attention name \(item.id)")
+                            .tip(item.name)
+                            .frame(height: 18)
+                        HStack(spacing: 10) {
+                            Text(verbatim: item.why)
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(Theme.bad)
+                                .fixedSize()
+                                .rowPart("attention reason \(item.id)")
+                            Text(verbatim: item.namespace)
+                                .font(.system(size: 11))
+                                .foregroundStyle(Theme.text2)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                                .rowPart("attention namespace \(item.id)")
+                                .tip(item.namespace)
+                        }
+                        .frame(height: 14)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .contentShape(Rectangle())
             }
@@ -328,6 +348,8 @@ struct OverviewView: View {
 
             Button("Live Tail") { openLogs(for: item) }
                 .buttonStyle(Theme.SoftPill())
+                .fixedSize()
+                .rowPart("attention tail \(item.id)")
                 .tip("Open live logs for \(item.name)")
             if item.type == .deployments,
                let dep = deps.first(where: { $0.name == item.name && $0.namespace == item.namespace }) {
@@ -340,6 +362,8 @@ struct OverviewView: View {
                     ) { await state.restartDeployment(dep) }
                 }
                 .buttonStyle(Theme.SoftPill())
+                .fixedSize()
+                .rowPart("attention restart \(item.id)")
                 .tip("Rolling restart: replaces every pod, one batch at a time")
             }
         }
@@ -374,22 +398,36 @@ struct OverviewView: View {
         Button {
             jump(to: Attention(id: pod.id, name: pod.name, namespace: pod.namespace, why: "", type: .pods))
         } label: {
-            HStack(spacing: 9) {
+            HStack(spacing: 10) {
                 Circle()
                     .fill(pod.phase == "Running" ? Theme.ok : Theme.bad)
-                    .frame(width: 7, height: 7)
-                Text(verbatim: ResourceNameText.wrappable(pod.name))
-                    .font(.system(size: 11, design: .monospaced))
-                    .resourceName(pod.name)
-                MetricChip(icon: "cpu", text: PodMetrics.cpuText(cpu), hue: Theme.cpu)
-                Spacer()
-                NamespaceBadge(name: pod.namespace)
+                    .frame(width: 8, height: 8)
+                    .rowPart("cpu dot \(pod.id)")
+                Text(verbatim: pod.name)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(Theme.text)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .rowPart("cpu name \(pod.id)")
+                    .tip(pod.name)
+                    .frame(maxWidth: 420, alignment: .leading)
+                    .layoutPriority(1)
+                RowNumber(part: "cpu value \(pod.id)", text: PodMetrics.cpuRowText(cpu), icon: "cpu",
+                          color: Theme.cpu, width: ListMetrics.cpu, hint: "CPU now: \(PodMetrics.cpuText(cpu))")
+                Text(verbatim: pod.namespace)
+                    .font(.system(size: 11))
+                    .foregroundStyle(Theme.text2)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .rowPart("cpu namespace \(pod.id)")
+                    .tip(pod.namespace)
+                    .frame(minWidth: ListMetrics.namespaceBeside, maxWidth: .infinity, alignment: .trailing)
             }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 5)
+            .frame(height: 28)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityLabel("\(pod.name) in \(pod.namespace), \(pod.phase), CPU \(PodMetrics.cpuText(cpu)). Open.")
     }
 
     /// Jumping scopes into the item's namespace first, so the destination list
@@ -438,15 +476,20 @@ struct HealthRing: View {
         return [Color(hex: 0xE5564F), Color(hex: 0xF58F8A)]
     }
 
+    /// Track, arc and highlight run on one line, inside the frame.
+    private static let band: CGFloat = 13
+
     var body: some View {
         ZStack {
             Circle()
-                .stroke(Color.white.opacity(scheme == .dark ? 0.10 : 0.35), lineWidth: 13)
+                .inset(by: Self.band / 2)
+                .stroke(Color.white.opacity(scheme == .dark ? 0.10 : 0.35), lineWidth: Self.band)
             Circle()
+                .inset(by: Self.band / 2)
                 .trim(from: 0, to: CGFloat(shown) / 100)
                 .stroke(
                     AngularGradient(colors: tierColors, center: .center),
-                    style: StrokeStyle(lineWidth: 13, lineCap: .round))
+                    style: StrokeStyle(lineWidth: Self.band, lineCap: .round))
                 .rotationEffect(.degrees(-90))
                 .shadow(color: tierColors[0].opacity(0.55), radius: 12)
             // The prototype's slow highlight travelling around the band: a
@@ -462,7 +505,7 @@ struct HealthRing: View {
                             .init(color: .clear, location: 1),
                         ],
                         center: .center),
-                    lineWidth: 13)
+                    lineWidth: Self.band)
                 .rotationEffect(.degrees(sheen ? 360 : 0))
                 .allowsHitTesting(false)
             VStack(spacing: 2) {

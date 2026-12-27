@@ -11,6 +11,10 @@ import SwiftUI
 /// borrow the canvas hue. The cluster tint paints the entire canvas (rose for
 /// prod is unmistakable from across the room). Ocean (blue) is the default.
 enum Theme {
+    /// Between a panel and the toolbar above it, and the window's edges. With 12
+    /// at the top and the bottom, a panel is at most window − 52 − 24 high.
+    static let panelMargin: CGFloat = 12
+
     // MARK: - Canvas gradients (the whole-window world)
 
     /// One radial gradient per (tint × scheme × hero). Stops are verbatim from
@@ -321,20 +325,11 @@ enum Theme {
 
     /// Secondary actions: translucent wash pill.
     struct SoftPill: ButtonStyle {
-        @Environment(\.colorScheme) private var scheme
         @Environment(\.isEnabled) private var isEnabled
         func makeBody(configuration: Configuration) -> some View {
             configuration.label
-                .font(.system(size: 12.5, weight: .semibold))
-                .lineLimit(1)
-                .fixedSize()
-                .foregroundStyle(Theme.text)
-                .padding(.horizontal, 14).padding(.vertical, 6)
-                .background(Capsule().fill(Theme.raised))
+                .softPill(enabled: isEnabled)
                 .scaleEffect(configuration.isPressed ? 0.97 : 1)
-                // A disabled pill must look it: these styles never read
-                // isEnabled, so Apply/Run/Export looked live while dead.
-                .opacity(isEnabled ? 1 : 0.45)
                 .animation(Theme.spring, value: configuration.isPressed)
         }
     }
@@ -483,6 +478,21 @@ enum Theme {
 }
 
 extension View {
+    /// The look of a secondary action, for buttons and for the menus among them.
+    func softPill(enabled: Bool = true) -> some View {
+        self
+            .font(.system(size: 12.5, weight: .semibold))
+            .lineLimit(1)
+            .fixedSize()
+            .foregroundStyle(Theme.text)
+            .padding(.horizontal, 14).padding(.vertical, 6)
+            .background(Capsule().fill(Theme.raised))
+            .contentShape(Capsule())
+            // A disabled pill must look it: Apply, Run and Export used to look
+            // live while dead.
+            .opacity(enabled ? 1 : 0.45)
+    }
+
     /// Luminous popover glass — dialogs, palette, menus, toasts.
     func popGlass(radius: CGFloat = 22) -> some View {
         modifier(Theme.PopGlass(radius: radius))
@@ -604,21 +614,24 @@ extension EnvironmentValues {
 /// point at it. Bordered buttons put a grey box around every action in a
 /// secret's row, so a list of keys read as a toolbar.
 struct IconButtonStyle: ButtonStyle {
+    var color = Theme.text3
+
     func makeBody(configuration: Configuration) -> some View {
-        IconButtonBody(configuration: configuration)
+        IconButtonBody(configuration: configuration, color: color)
     }
 
     /// Hover state lives in a view: `@State` on a ButtonStyle itself isn't
     /// reliably installed, so the hover highlight often never appeared.
     private struct IconButtonBody: View {
         let configuration: ButtonStyleConfiguration
+        let color: Color
         @State private var hovering = false
         @Environment(\.isEnabled) private var isEnabled
 
         var body: some View {
             configuration.label
                 .font(.system(size: 12))
-                .foregroundStyle(hovering ? Theme.text : Theme.text3)
+                .foregroundStyle(hovering ? Theme.text : color)
                 .frame(width: 26, height: 26)
                 .background(hovering ? Theme.inset : .clear,
                             in: RoundedRectangle(cornerRadius: 6, style: .continuous))

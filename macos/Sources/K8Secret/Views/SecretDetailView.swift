@@ -19,11 +19,7 @@ struct SecretDetailView: View {
                 // list this sat beside "No Secrets" telling the user to choose
                 // from nothing — two placeholders contradicting each other.
                 if !state.secrets.isEmpty {
-                    ContentUnavailableView {
-                        Label("Select a Secret", systemImage: "key")
-                    } description: {
-                        Text("Choose a secret to view and edit its data.")
-                    }
+                    NothingSelected(type: .secrets)
                 } else {
                     Color.clear
                 }
@@ -100,23 +96,16 @@ struct SecretDetailView: View {
         @Bindable var state = state
 
         return VStack(spacing: 0) {
-            VStack(alignment: .leading, spacing: 4) {
-                DetailBreadcrumb(type: "secrets", namespace: state.selectedSecret?.namespace)
-                Text(state.selectedSecret?.name ?? "")
-                    .font(.system(size: 17, weight: .bold, design: .monospaced))
-                .kerning(-0.25)
-                    .foregroundStyle(Theme.text)
-                    .fullName()
+            DetailHeader(type: "secrets", namespace: state.selectedSecret?.namespace,
+                         name: state.selectedSecret?.name ?? "") {
                 // The prototype's meta line: keys · type · age · rv.
                 Text(metaLine)
                     .font(.system(size: 11.5))
                     .foregroundStyle(Theme.text3)
                     .lineLimit(1)
                     .truncationMode(.middle)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 16)
-            .padding(.top, 12)
+                    .tip(metaLine)
+            } actions: {}
             .padding(.bottom, 6)
 
             UnderlineTabBar(tabs: DetailTab.allCases.map { ($0, $0.rawValue) }, selection: $tab)
@@ -143,20 +132,20 @@ struct SecretDetailView: View {
                     HStack(spacing: 8) { kvActions }
                 }
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, DetailMetrics.edge)
             .padding(.vertical, 8)
             .background(Theme.inset)
             .overlay(alignment: .bottom) { Divider().overlay(Theme.line) }
 
             // KV list
-            ScrollView {
+            SteadyScroll {
                 LazyVStack(spacing: 1) {
                     ForEach(state.displayedKVs) { kv in
                         KVRow(kv: kv)
                     }
                 }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 12)
+                .padding(.horizontal, DetailMetrics.edge)
+                .padding(.bottom, 12)
             }
             .overlay {
                 if state.secretData.isEmpty && state.additions.isEmpty {
@@ -253,17 +242,18 @@ struct SecretDetailView: View {
 
     private var changeSummaryBar: some View {
         ViewThatFits(in: .horizontal) {
-            changeBarRow(stacked: false)
-            changeBarRow(stacked: true)
+            changeBarRow(stacked: false, counts: true)
+            changeBarRow(stacked: false, counts: false)
+            changeBarRow(stacked: true, counts: false)
         }
     }
 
     @ViewBuilder
-    private func changeBarRow(stacked: Bool) -> some View {
+    private func changeBarRow(stacked: Bool, counts: Bool) -> some View {
         Group {
             if stacked {
                 VStack(alignment: .leading, spacing: 8) {
-                    HStack(spacing: 12) { changeStatus }
+                    HStack(spacing: 12) { changeStatus(counts: counts) }
                     HStack(spacing: 10) {
                         Spacer()
                         changeActions
@@ -271,13 +261,13 @@ struct SecretDetailView: View {
                 }
             } else {
                 HStack(spacing: 16) {
-                    changeStatus
+                    changeStatus(counts: counts)
                     Spacer()
                     changeActions
                 }
             }
         }
-        .padding(.horizontal, 20)
+        .padding(.horizontal, DetailMetrics.edge)
         .padding(.vertical, 10)
         .background(Theme.warn.opacity(0.06))
         .overlay(alignment: .bottom) {
@@ -286,14 +276,26 @@ struct SecretDetailView: View {
     }
 
     @ViewBuilder
-    private var changeStatus: some View {
+    private func changeStatus(counts: Bool) -> some View {
         Image(systemName: "pencil.circle.fill")
             .foregroundStyle(Theme.warn)
 
         Text(verbatim: "\(state.changeCount) unsaved change\(state.changeCount == 1 ? "" : "s")")
             .font(.system(size: 12, weight: .medium, design: .default))
-            .lineLimit(1)
+            .fixedSize()
+            .tip(changesInWords)
 
+        if counts { changeBadges }
+    }
+
+    /// What the badges say, for when there is no room for them.
+    private var changesInWords: String {
+        [(state.modifications.count, "changed"), (state.additions.count, "new"), (state.deletions.count, "deleted")]
+            .filter { $0.0 > 0 }.map { "\($0.0) \($0.1)" }.joined(separator: ", ")
+    }
+
+    @ViewBuilder
+    private var changeBadges: some View {
         if !state.modifications.isEmpty {
             badge("~\(state.modifications.count)", color: Theme.warn)
         }
@@ -311,6 +313,7 @@ struct SecretDetailView: View {
             state.requestDiscardChanges()
         }
         .buttonStyle(Theme.SoftPill())
+        .fixedSize()
 
         Button {
             state.requestSaveChanges()
@@ -326,6 +329,7 @@ struct SecretDetailView: View {
         }
         .buttonStyle(Theme.PrimaryPill())
         .controlSize(.small)
+        .fixedSize()
         .disabled(state.saving)
         .motion(Motion.stateChange, value: state.saving)
     }
@@ -333,6 +337,7 @@ struct SecretDetailView: View {
     private func badge(_ text: String, color: Color) -> some View {
         Text(text)
             .font(.system(size: 11, weight: .bold, design: .monospaced))
+            .fixedSize()
             .foregroundStyle(color)
             .padding(.horizontal, 6)
             .padding(.vertical, 2)
@@ -345,8 +350,6 @@ struct SecretDetailView: View {
 struct KVRow: View {
     @Environment(AppState.self) private var state
     let kv: DisplayKV
-
-    @State private var isHovered = false
 
     @State private var showCopied = false
 
@@ -366,56 +369,26 @@ struct KVRow: View {
     }
 
     var body: some View {
-        HStack(spacing: 10) {
+        KVColumns {
             HStack(spacing: 8) {
-                statusIcon
+                // One width for all, so a changed key does not start further
+                // right than the others.
+                statusIcon.frame(width: 16)
 
-                // Keys follow the name rule: two lines, then a middle cut,
-                // the full key in the tooltip.
-                Text(verbatim: ResourceNameText.wrappable(kv.key))
+                Text(verbatim: kv.key)
                     .font(.system(size: 12.5, weight: .semibold, design: .monospaced))
                     .foregroundStyle(keyColor)
-                    .resourceName(kv.key)
+                    .resourceName(kv.key, lines: 1)
+                    .rowPart("key \(kv.key)")
             }
-            .frame(width: 190, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
 
             value
 
-            HStack(spacing: 4) {
-                // Nothing to reveal, copy or edit in a binary value: what is
-                // held here is a description of it.
-                if !kv.isBinary {
-                Button {
-                    isRevealed.toggle()
-                } label: {
-                    Image(systemName: isRevealed ? "eye.slash" : "eye")
-                }
-                .buttonStyle(IconButtonStyle())
-                .tip(isRevealed ? "Hide value" : "Reveal value (hides again after 30 s)")
-                .accessibilityLabel(isRevealed ? "Hide value for \(kv.key)" : "Reveal value for \(kv.key)")
-
-                Button {
-                    SecretPasteboard.copySecret(kv.value)
-                    showCopied = true
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { showCopied = false }
-                } label: {
-                    Image(systemName: showCopied ? "checkmark" : "doc.on.doc")
-                        .foregroundStyle(showCopied ? Theme.ok : Theme.text3)
-                }
-                .buttonStyle(IconButtonStyle())
-                .tip("Copy value (hidden from clipboard history, cleared after \(Int(SecretPasteboard.clearAfter))s)")
-                .accessibilityLabel("Copy value for \(kv.key)")
-                .disabled(kv.status == .deleted)
-                }
-
-                actions
-            }
-            .opacity(isHovered ? 1 : 0.55)
+            actions
         }
         .padding(.vertical, 9)
-        .overlay(alignment: .top) { Theme.line.frame(height: 1) }
-        .onHover { isHovered = $0 }
-        .motion(Motion.stateChange, value: isHovered)
+        .overlay(alignment: .bottom) { Theme.line.frame(height: 1) }
     }
 
     /// Masked until explicitly revealed, so screen shares, screenshots and
@@ -425,12 +398,18 @@ struct KVRow: View {
         HStack(spacing: 0) {
                 if kv.isBinary {
                     // Not `kv.value`: its description names the size.
-                    Label("Binary value · locked, can't be edited here", systemImage: "lock.fill")
-                        .font(.system(size: 12))
-                        .foregroundStyle(Theme.text3)
-                        .strikethrough(kv.status == .deleted)
-                        .lineLimit(1)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                    ViewThatFits(in: .horizontal) {
+                        ForEach(["Binary value · locked, can't be edited here", "Binary value · locked", "Binary"], id: \.self) {
+                            Label($0, systemImage: "lock.fill").fixedSize()
+                        }
+                    }
+                    .font(.system(size: 12))
+                    .foregroundStyle(Theme.text3)
+                    .strikethrough(kv.status == .deleted)
+                    .tip("Binary value, locked: it can't be edited here")
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("Binary value, locked: it can't be edited here")
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 } else if isRevealed {
                     Text(kv.value)
                         .font(.system(size: 12, design: .monospaced))
@@ -442,12 +421,17 @@ struct KVRow: View {
                         .textSelection(.enabled)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 } else {
-                    Text(Self.mask(kv.value))
+                    // Twelve dots, or four where a narrow row has no room for
+                    // them: that depends on the window, never on the value.
+                    ViewThatFits(in: .horizontal) {
+                        Text(Self.mask(kv.value)).fixedSize().rowPart("dots \(kv.key)")
+                        Text(kv.value.isEmpty ? "–" : "••••").fixedSize().rowPart("dots \(kv.key)")
+                    }
                         .font(.system(size: 12, design: .monospaced))
                         .foregroundStyle(Theme.text2)
                         .strikethrough(kv.status == .deleted)
-                        .lineLimit(1)
                         .frame(maxWidth: .infinity, alignment: .leading)
+                        .accessibilityElement(children: .ignore)
                         .accessibilityLabel("Value hidden for \(kv.key)")
                 }
             }
@@ -495,68 +479,79 @@ struct KVRow: View {
         case .modified: return Theme.warn
         case .added: return Theme.ok
         case .deleted: return Theme.bad
-        case .none: return .accentColor
+        case .none: return Theme.text
         }
     }
 
-    private var rowBackground: Color {
-        switch kv.status {
-        case .modified: return Theme.warn.opacity(0.04)
-        case .added: return Theme.ok.opacity(0.04)
-        case .deleted: return Theme.bad.opacity(0.04)
-        case .none: return isHovered ? Color.primary.opacity(0.03) : Color.clear
-        }
-    }
-
-    @ViewBuilder
+    /// Always in the same four places at the right, "undo" to the left of them:
+    /// what a row cannot do leaves its place empty, so nothing moves.
     private var actions: some View {
-        HStack(spacing: 4) {
-            if kv.status == .deleted {
-                Button {
-                    state.undoChange(key: kv.key)
-                } label: {
-                    Image(systemName: "arrow.uturn.backward")
-                        .font(.system(size: 12))
+        HStack(spacing: 0) {
+            if kv.status != .none {
+                icon("arrow.uturn.backward", kv.status == .deleted ? "Undo delete" : "Undo change") { state.undoChange(key: kv.key) }
+            }
+            // Nothing to reveal, copy or edit in a binary value: what is held
+            // here is a description of it.
+            if !kv.isBinary {
+                icon(isRevealed ? "eye.slash" : "eye", isRevealed ? "Hide value" : "Reveal value",
+                     tip: isRevealed ? "Hide value" : "Reveal value (hides again after 30 s)") { isRevealed.toggle() }
+                icon(showCopied ? "checkmark" : "doc.on.doc", "Copy value", color: showCopied ? Theme.ok : Theme.text2,
+                     tip: "Copy value (hidden from clipboard history, cleared after \(Int(SecretPasteboard.clearAfter))s)") {
+                    SecretPasteboard.copySecret(kv.value)
+                    showCopied = true
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { showCopied = false }
                 }
-                .buttonStyle(IconButtonStyle())
-                .tip("Undo delete")
-                .accessibilityLabel("Undo delete")
+                .disabled(kv.status == .deleted)
+            }
+            if kv.status == .deleted {
+                Color.clear.frame(width: 56, height: 1)
             } else {
                 if !kv.isBinary {
-                Button {
-                    state.editingKey = K8sKeyValue(id: kv.key, key: kv.key, value: kv.value)
-                } label: {
-                    Image(systemName: "pencil")
-                        .font(.system(size: 12))
+                    icon("pencil", "Edit value") { state.editingKey = K8sKeyValue(id: kv.key, key: kv.key, value: kv.value) }
                 }
-                .buttonStyle(IconButtonStyle())
-                .tip("Edit value")
-                .accessibilityLabel("Edit value")
-                }
-
-                Button {
-                    state.stageDelete(key: kv.key)
-                } label: {
-                    Image(systemName: "trash")
-                        .font(.system(size: 12))
-                        .foregroundStyle(Theme.bad)
-                }
-                .buttonStyle(IconButtonStyle())
-                .tip("Delete key")
-                .accessibilityLabel("Delete key")
+                icon("trash", "Delete key") { state.stageDelete(key: kv.key) }
             }
+        }
+    }
 
-            if kv.status == .modified || kv.status == .added {
-                Button {
-                    state.undoChange(key: kv.key)
-                } label: {
-                    Image(systemName: "arrow.uturn.backward")
-                        .font(.system(size: 12))
-                }
-                .buttonStyle(IconButtonStyle())
-                .tip("Undo change")
-                .accessibilityLabel("Undo change")
-            }
+    private func icon(_ name: String, _ label: String, color: Color = Theme.text2, tip: String? = nil,
+                      action: @escaping () -> Void) -> some View {
+        Button(action: action) { Image(systemName: name) }
+            .buttonStyle(IconButtonStyle(color: color))
+            .frame(width: 28)
+            .rowPart("\(label) \(kv.key)")
+            .tip(tip ?? label)
+            .accessibilityLabel("\(label) for \(kv.key)")
+    }
+}
+
+/// A key's row: the key has 40 % of it, so the values of all rows start at one
+/// line; the icons take what they need at the right, the value has the rest.
+struct KVColumns: Layout {
+    static let gap: CGFloat = 7
+
+    private func widths(_ width: CGFloat, _ parts: Subviews) -> [CGFloat] {
+        let actions = parts[2].sizeThatFits(.unspecified).width
+        let key = max(0, width * 0.4)
+        return [key, max(0, width - key - actions - 2 * Self.gap), actions]
+    }
+
+    private func full(_ proposal: ProposedViewSize) -> CGFloat {
+        guard let width = proposal.width, width.isFinite else { return 480 }
+        return max(0, width)
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = full(proposal)
+        let height = zip(subviews, widths(width, subviews)).map { $0.sizeThatFits(ProposedViewSize(width: $1, height: nil)).height }.max() ?? 0
+        return CGSize(width: width, height: height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var x = bounds.minX
+        for (part, width) in zip(subviews, widths(bounds.width, subviews)) {
+            part.place(at: CGPoint(x: x, y: bounds.midY), anchor: .leading, proposal: ProposedViewSize(width: width, height: nil))
+            x += width + Self.gap
         }
     }
 }
@@ -580,34 +575,34 @@ struct EditSheet: View {
             HStack {
                 Image(systemName: "pencil.circle.fill")
                     .foregroundStyle(Theme.warn)
-                Text("Edit Value")
-                    .font(.system(size: 15, weight: .semibold, design: .monospaced))
+                Text("Edit Value").sheetTitle("Edit Value")
                 Spacer()
             }
 
             VStack(alignment: .leading, spacing: 4) {
                 Text("KEY")
-                    .font(.system(size: 11, weight: .bold, design: .monospaced))
+                    .font(.system(size: 11, weight: .bold))
                     .foregroundStyle(Theme.text2)
-                Text(key)
+                Text(verbatim: key)
                     .font(.system(size: 12.5, design: .monospaced))
-                    .foregroundStyle(Color.accentColor)
+                    .foregroundStyle(Theme.text)
                     .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
             }
 
             VStack(alignment: .leading, spacing: 4) {
                 HStack {
                     Text("VALUE")
-                        .font(.system(size: 11, weight: .bold, design: .monospaced))
+                        .font(.system(size: 11, weight: .bold))
                         .foregroundStyle(Theme.text2)
                     Spacer()
                     Text(verbatim: "\(value.count) chars")
-                        .font(.system(size: 10.5, design: .monospaced))
+                        .font(.system(size: 10.5))
                         .foregroundStyle(Theme.text3)
                 }
                 TextEditor(text: $value)
                     .font(.system(size: 12.5, design: .monospaced))
-                    .frame(minHeight: 160)
+                    .frame(minHeight: 60, idealHeight: 160)
                     .padding(4)
                     .background(.quaternary, in: RoundedRectangle(cornerRadius: 6))
                     .scrollContentBackground(.hidden)
@@ -617,7 +612,7 @@ struct EditSheet: View {
             HStack {
                 if value != initialValue {
                     Text("Modified")
-                        .font(.system(size: 11, design: .monospaced))
+                        .font(.system(size: 11))
                         .foregroundStyle(Theme.warn)
                 }
                 Spacer()
@@ -636,11 +631,7 @@ struct EditSheet: View {
                 .disabled(value == initialValue)
             }
         }
-        .padding(24)
-        .frame(width: 580)
-        // Sheets wear the window's canvas like every other panel, not the
-        // system's grey.
-        .background(Theme.CanvasBackground(tint: state.clusterTint, hero: false))
+        .sheetFrame(width: 580)
         .onAppear {
             value = initialValue
             isFocused = true
@@ -676,20 +667,19 @@ struct AddKeySheet: View {
             HStack {
                 Image(systemName: "plus.circle.fill")
                     .foregroundStyle(Theme.ok)
-                Text("Add Key")
-                    .font(.system(size: 15, weight: .semibold, design: .monospaced))
+                Text("Add Key").sheetTitle("Add Key")
                 Spacer()
             }
 
             VStack(alignment: .leading, spacing: 4) {
                 HStack {
                     Text("KEY")
-                        .font(.system(size: 11, weight: .bold, design: .monospaced))
+                        .font(.system(size: 11, weight: .bold))
                         .foregroundStyle(Theme.text2)
                     Spacer()
                     if isDuplicate {
                         Label("Key already exists", systemImage: "exclamationmark.triangle.fill")
-                            .font(.system(size: 11, design: .monospaced))
+                            .font(.system(size: 11))
                             .foregroundStyle(Theme.bad)
                     }
                 }
@@ -707,18 +697,18 @@ struct AddKeySheet: View {
             VStack(alignment: .leading, spacing: 4) {
                 HStack {
                     Text("VALUE")
-                        .font(.system(size: 11, weight: .bold, design: .monospaced))
+                        .font(.system(size: 11, weight: .bold))
                         .foregroundStyle(Theme.text2)
                     Spacer()
                     if !value.isEmpty {
                         Text(verbatim: "\(value.count) chars")
-                            .font(.system(size: 10.5, design: .monospaced))
+                            .font(.system(size: 10.5))
                             .foregroundStyle(Theme.text3)
                     }
                 }
                 TextEditor(text: $value)
                     .font(.system(size: 12.5, design: .monospaced))
-                    .frame(minHeight: 140)
+                    .frame(minHeight: 60, idealHeight: 140)
                     .padding(4)
                     .background(.quaternary, in: RoundedRectangle(cornerRadius: 6))
                     .scrollContentBackground(.hidden)
@@ -741,11 +731,7 @@ struct AddKeySheet: View {
                 .disabled(!canAdd)
             }
         }
-        .padding(24)
-        .frame(width: 580)
-        // Sheets wear the window's canvas like every other panel, not the
-        // system's grey.
-        .background(Theme.CanvasBackground(tint: state.clusterTint, hero: false))
+        .sheetFrame(width: 580)
         .onAppear { keyFieldFocused = true }
         .alert("Discard this new key?", isPresented: $confirmingDiscard) {
             Button("Keep Editing", role: .cancel) {}

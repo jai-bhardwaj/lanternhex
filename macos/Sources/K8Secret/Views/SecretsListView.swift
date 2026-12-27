@@ -56,16 +56,14 @@ struct SecretsListView: View {
             subtitle: state.listSubtitle(for: .secrets),
             changeScope: { state.namespaceMenuOpen = true })
         FilterField(prompt: "Filter secrets…", text: $state.secretSearch)
-        ListColumnHeader(columns: [("Name", nil), ("Keys", 46), ("Age", 44)])
         List(state.filteredSecrets) { secret in
             SecretRow(secret: secret, showNamespace: state.allNamespaces)
                 .favouriteRow(.secret, namespace: secret.namespace, name: secret.name)
                 .vnextRow(isSelected: state.selectedSecret?.id == secret.id)
                 .onTapGesture { state.selectedSecret = secret }
-                .listRowBackground(Color.clear)
-                .listRowSeparatorTint(Theme.line)
-                .listRowInsets(EdgeInsets(top: 0, leading: 8, bottom: 0, trailing: 8))
+                .resourceListRow()
         }
+        .id(state.listIdentity(isEmpty: state.filteredSecrets.isEmpty))
         .vnextKeyboardSelection(items: state.filteredSecrets, selection: $state.selectedSecret)
         .overlay {
             if let reason = state.listFailure(for: .secrets) {
@@ -100,39 +98,10 @@ struct SecretRow: View {
     /// staging and in prod); the namespace is what tells them apart.
     var showNamespace = false
 
-    /// The prototype's `.row.c-sec`: name, key count, age — the type belongs
-    /// in the detail pane, not repeated down the list.
+    /// The type belongs in the detail pane, not repeated down the list.
     var body: some View {
-        HStack(spacing: 8) {
-            // In the all-namespaces view the namespace sits under the name,
-            // as in the other lists. Side by side in this narrow column the
-            // two squeezed each other to "k…ns kube…".
-            VStack(alignment: .leading, spacing: 3) {
-                Text(verbatim: ResourceNameText.wrappable(secret.name))
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(Theme.text)
-                    .resourceName(secret.name)
-                if showNamespace {
-                    NamespaceBadge(name: secret.namespace)
-                        .fixedSize()
-                }
-            }
-            .layoutPriority(1)  // the name claims the row width first
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .tip(showNamespace ? "\(secret.namespace)/\(secret.name)" : secret.name)
-
-            Text(secret.keyCount > 0 ? "\(secret.keyCount)" : "—")
-                .font(.system(size: 12))
-                .monospacedDigit()
-                .foregroundStyle(Theme.text2)
-                .frame(width: 46, alignment: .trailing)
-
-            Text(secret.age)
-                .font(.system(size: 12))
-                .monospacedDigit()
-                .foregroundStyle(Theme.text3)
-                .frame(width: 44, alignment: .trailing)
-        }
+        KeyCountRow(name: secret.name, namespace: showNamespace ? secret.namespace : nil,
+                    keys: secret.keyCount, age: secret.age)
     }
 
     private var secretIcon: String {

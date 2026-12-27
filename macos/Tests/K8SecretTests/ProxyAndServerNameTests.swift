@@ -168,6 +168,47 @@ final class ProxyAndServerNameTests: XCTestCase {
         XCTAssertEqual(cluster.connections, before)
     }
 
+    /// The connection exists already in both, so the tunnel is not made anew.
+    func testAWriteThroughTheProxyIsSentOnce() async throws {
+        let limit = K8sClient.proxiedWriteTimeout
+        K8sClient.proxiedWriteTimeout = 2
+        defer { K8sClient.proxiedWriteTimeout = limit }
+        for how in ["drop", "silent"] {
+            let cluster = try start("cluster", file("local.pem"), "writes=\(how)")
+            let proxy = try start("proxy")
+            try useClusters([.init(server: "https://\(Self.direct):\(cluster.port)", proxy: "http://127.0.0.1:\(proxy.port)")])
+            let client = K8sClient()
+            _ = try await client.connect()
+            let began = Date()
+            do {
+                try await client.patchConfigMapKey(namespace: "default", name: "settings", key: "a", value: "b", resourceVersion: "1")
+                XCTFail("saved")
+            } catch {
+                XCTAssertEqual(error.localizedDescription, "The connection broke. Your change may have arrived. Reload to see.", how)
+            }
+            XCTAssertLessThan(Date().timeIntervalSince(began), 8, how)
+            try await Task.sleep(for: .seconds(2))
+            XCTAssertEqual(cluster.events.filter { $0["method"] as? String == "PATCH" }.count, 1, how)
+        }
+    }
+
+    func testAWriteThatNeverGotThroughTheProxyIsNotCalledPerhapsSaved() async throws {
+        let cluster = try start("cluster", file("local.pem"))
+        let proxy = try start("proxy")
+        try useClusters([.init(server: "https://\(Self.direct):\(cluster.port)", proxy: "http://127.0.0.1:\(proxy.port)")])
+        let client = K8sClient()
+        _ = try await client.connect()
+        proxy.stop()
+        try await Task.sleep(for: .milliseconds(300))
+        do {
+            try await client.patchConfigMapKey(namespace: "default", name: "settings", key: "a", value: "b", resourceVersion: "1")
+            XCTFail("saved")
+        } catch {
+            XCTAssertTrue(error.localizedDescription.hasPrefix("Through the proxy "), "\(error)")
+        }
+        XCTAssertEqual(cluster.events.filter { $0["method"] as? String == "PATCH" }.count, 0)
+    }
+
     func testTheClustersCertificateIsCheckedThroughTheProxyToo() async throws {
         let proxy = try start("proxy")
         for (certificate, name) in [("other.pem", nil), ("internal.pem", nil), ("internal.pem", "wrong.internal"),
@@ -257,6 +298,36 @@ final class ProxyAndServerNameTests: XCTestCase {
             XCTAssertTrue(message.contains("refused to connect to \(Self.direct):\(cluster.port) (HTTP \(code))"), message)
         }
         XCTAssertEqual(cluster.connections, 0)
+    }
+
+    /// tinyproxy answers 401, not 407, to a wrong password.
+    func testA401FromTheProxyPointsToItsPassword() async throws {
+        let cluster = try start("cluster", file("local.pem"))
+        let server = "https://\(Self.direct):\(cluster.port)"
+        let proxy = try start("proxy", "answer=401 Unauthorized")
+        try useClusters([.init(server: server, proxy: "http://alice:pw-in-url@127.0.0.1:\(proxy.port)")])
+        var message = await refusal()
+        XCTAssertTrue(message.hasSuffix("(HTTP 401). Check the name and password in proxy-url."), message)
+        try useClusters([.init(server: server, proxy: "http://127.0.0.1:\(proxy.port)")])
+        message = await refusal()
+        XCTAssertTrue(message.hasSuffix("It may want a name and password, and proxy-url has none."), message)
+        XCTAssertEqual(cluster.connections, 0)
+
+        let other = try start("proxy", "answer=403 Forbidden")
+        try useClusters([.init(server: server, proxy: "http://alice:pw-in-url@127.0.0.1:\(other.port)")])
+        message = await refusal()
+        XCTAssertTrue(message.hasSuffix("(HTTP 403)."), message)
+    }
+
+    func testA401FromTheClusterSaysNothingAboutTheProxy() async throws {
+        let cluster = try start("cluster", file("local.pem"), "answer=401 Unauthorized")
+        let proxy = try start("proxy", "user=alice:pw-in-url")
+        try useClusters([.init(server: "https://\(Self.direct):\(cluster.port)",
+                               proxy: "http://alice:pw-in-url@127.0.0.1:\(proxy.port)")])
+        let message = await refusal()
+        XCTAssertTrue(message.hasPrefix("HTTP 401"), message)
+        XCTAssertFalse(message.contains("proxy"), message)
+        XCTAssertGreaterThan(cluster.connections, 0)
     }
 
     /// macOS would go past the proxy for these, without a word.

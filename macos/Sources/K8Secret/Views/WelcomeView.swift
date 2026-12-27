@@ -13,16 +13,14 @@ enum Welcome {
     static let tourKey = "welcome.completedTour"   // legacy flag, read-only
 
     /// What this build should announce after an update.
-    /// The rename stays last for now: who skipped 0.7.3 reads it here first.
+    /// The rename stays last for now: who skipped 0.7.3 and 0.7.4 reads it here first.
     static let highlights: [(String, String)] = [
-        ("Port-forwards work from the Dock",
-         "kubectl now looks for your login helper in the same folders as the app. If a port-forward fails, you see kubectl's own words."),
-        ("Clusters behind a proxy",
-         "proxy-url and tls-server-name in your kubeconfig are used. If the proxy fails, the app does not go around it. A setting it can't use is named in the error."),
-        ("Crashing is called crashing",
-         "Deployments whose pods keep crashing say so, instead of \"Rolling\" at 0 percent. Logs open at the newest line."),
+        ("The bottom line says when a cluster is off",
+         "If your cluster stops answering, you read \"Not reachable\" instead of \"Connected\". The last lists stay on screen. When the cluster is back, the app connects by itself and reads them again."),
+        ("Edit shows a secret's values",
+         "The YAML tab of a secret now says so beside the button: Edit shows all values until you close the editor."),
         ("Smaller repairs",
-         "A list that could not be read has a Try Again button. Memory reads the same on Deployments and Pods. The Overview shows the pods that use the most CPU, where the cluster measures it."),
+         "A refresh no longer waits without end for a cluster that is paused. More passwords and keys are left out of kubectl's messages. If a proxy answers 401, the app points to the name and password in proxy-url."),
         ("K8Secret is now called \(AppConstants.appName)",
          "It is the same app, from the same person, and your settings are kept. A copy that updated itself is still called K8Secret.app in Applications; that is fine."),
     ]
@@ -79,16 +77,39 @@ struct FirstRunView: View {
         VStack(spacing: 22) {
             ClusterMark(size: 76)
 
-            VStack(spacing: 7) {
-                Text("Welcome to \(AppConstants.appName)")
-                    .font(.system(size: 27, weight: .light))
-                    .foregroundStyle(Theme.text)
+            Text("Welcome to \(AppConstants.appName)")
+                .font(.system(size: 27, weight: .light))
+                .foregroundStyle(Theme.text)
+                .fixedSize()
+                .rowPart("welcome title")
+
+            FitOrScroll { middle }
+
+            Text("\(AppConstants.appName) sends secrets only to your own clusters. No account, no telemetry.")
+                .font(.system(size: 11.5))
+                .foregroundStyle(Theme.text3)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .rowPart("welcome promise")
+
+            Button("Start with the current context") { onSkip() }
+                .buttonStyle(Theme.PrimaryPill())
+                .fixedSize()
+                .rowPart("welcome button")
+        }
+        .padding(30)
+        .frame(maxWidth: 460)
+        .popGlass(radius: 22)
+    }
+
+    /// Between the title and the promise with the button, which always stay in sight.
+    private var middle: some View {
+        VStack(spacing: 22) {
                 Text("Pick a kubeconfig context to connect. You can switch any time from the cluster pill in the toolbar, or with ⌃⌘K.")
                     .font(.system(size: 13))
                     .foregroundStyle(Theme.text2)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
-            }
 
             if contexts.isEmpty {
                 Text("No contexts found in your kubeconfig.")
@@ -103,7 +124,7 @@ struct FirstRunView: View {
                                 Text(verbatim: ResourceNameText.wrappable(ctx))
                                     .font(.system(size: 13.5, weight: .semibold))
                                     .foregroundStyle(Theme.text)
-                                    .resourceName(ctx)
+                                    .wholeClusterName(ctx)
                                 Spacer(minLength: 12)
                                 Image(systemName: "arrow.right")
                                     .font(.system(size: 11, weight: .semibold))
@@ -120,18 +141,8 @@ struct FirstRunView: View {
                     }
                 }
             }
-
-            Text("\(AppConstants.appName) sends secrets only to your own clusters. No account, no telemetry.")
-                .font(.system(size: 11.5))
-                .foregroundStyle(Theme.text3)
-                .multilineTextAlignment(.center)
-
-            Button("Start with the current context") { onSkip() }
-                .buttonStyle(Theme.PrimaryPill())
         }
-        .padding(30)
-        .frame(maxWidth: 460)
-        .popGlass(radius: 22)
+        .frame(maxWidth: .infinity)
     }
 }
 
@@ -188,7 +199,9 @@ struct WhatsNewView: View {
                 Text("Takes about a minute")
                     .font(.system(size: 11.5))
                     .foregroundStyle(Theme.text3)
-                Spacer()
+                    .fixedSize()
+                    .rowPart("tour length")
+                Spacer(minLength: 0)
                 Button("Skip the tour") { onDone(false) }
                     .buttonStyle(Theme.SoftPill())
                 Button("Show me around") { onDone(true) }

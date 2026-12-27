@@ -18,10 +18,9 @@ struct IngressesListView: View {
                 .favouriteRow(.ingress, namespace: ing.namespace, name: ing.name)
                 .vnextRow(isSelected: state.selectedIngress?.id == ing.id)
                 .onTapGesture { state.selectedIngress = ing }
-                .listRowBackground(Color.clear)
-                .listRowSeparatorTint(Theme.line)
-                .listRowInsets(EdgeInsets(top: 0, leading: 8, bottom: 0, trailing: 8))
+                .resourceListRow()
         }
+        .id(state.listIdentity(isEmpty: state.filteredIngresses.isEmpty))
         .vnextKeyboardSelection(items: state.filteredIngresses, selection: $state.selectedIngress)
         .overlay {
             if state.isInitialLoad {
@@ -47,31 +46,14 @@ struct IngressRow: View {
     var showNamespace = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 5) {
-            HStack(spacing: 8) {
-                Text(verbatim: ResourceNameText.wrappable(ingress.name))
-                    .font(.system(size: 12.5, weight: .semibold))
-                    .resourceName(ingress.name)
-                    .layoutPriority(1)
-                Spacer(minLength: 4)
-                StatusPill(text: ingress.tls ? "TLS" : "no TLS",
-                           color: ingress.tls ? Theme.ok : Theme.warn)
-                    .fixedSize()
-                Text(ingress.age)
-                    .font(.system(size: 11))
-                    .foregroundStyle(Theme.text3)
-                    .monospacedDigit()
-                    .fixedSize()
-            }
-            HStack(spacing: 6) {
-                // Namespace leads the second line, as in every other list.
-                if showNamespace { NamespaceBadge(name: ingress.namespace).fixedSize() }
-                MetricChip(icon: "globe", text: ingress.primaryHost, hue: nil, truncates: true)
-            }
+        let words = [ingress.name, showNamespace ? ingress.namespace : "", "host \(ingress.primaryHost)",
+                     ingress.tls ? "TLS" : "no TLS", "age \(ingress.age)"]
+        ListRow(name: ingress.name, age: ingress.age, namespace: showNamespace ? ingress.namespace : nil,
+                columnsWidth: ListMetrics.ingresses,
+                spoken: words.filter { !$0.isEmpty }.joined(separator: ", ")) {
+            RowStatus(text: ingress.tls ? "TLS" : "No TLS", color: ingress.tls ? Theme.ok : Theme.warn)
+            RowText(part: "host", text: ingress.primaryHost, cut: .middle, width: nil)
         }
-        .padding(.vertical, 3)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(ingress.name), host \(ingress.primaryHost)\(ingress.tls ? ", TLS" : ", no TLS")")
     }
 }
 
@@ -86,21 +68,10 @@ struct IngressDetailView: View {
     var body: some View {
         if let ing = state.selectedIngress {
             VStack(spacing: 0) {
-                VStack(alignment: .leading, spacing: 6) {
-                    DetailBreadcrumb(type: "ingresses", namespace: ing.namespace)
-                    HStack(spacing: 10) {
-                        Text(verbatim: ing.name)
-                            .font(.system(size: 17, weight: .bold, design: .monospaced))
-                            .kerning(-0.25)
-                            .fullName()
-                        StatusPill(text: ing.tls ? "TLS terminated" : "no TLS",
-                                   color: ing.tls ? Theme.ok : Theme.warn)
-                        Spacer()
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 20)
-                .padding(.top, 16)
+                DetailHeader(type: "ingresses", namespace: ing.namespace, name: ing.name) {
+                    StatusPill(text: ing.tls ? "TLS terminated" : "no TLS",
+                               color: ing.tls ? Theme.ok : Theme.warn)
+                } actions: {}
 
                 UnderlineTabBar(tabs: DetailTab.allCases.map { ($0, $0.rawValue) }, selection: $tab)
                     .padding(.top, 6)
@@ -109,7 +80,7 @@ struct IngressDetailView: View {
                 case .yaml:
                     ResourceYAMLView(type: .ingresses, namespace: ing.namespace, name: ing.name)
                 case .overview:
-                    ScrollView {
+                    SteadyScroll {
                 VStack(alignment: .leading, spacing: 20) {
                     section("Routing") {
                         KVGrid(rows: [
@@ -124,18 +95,14 @@ struct IngressDetailView: View {
                         pathsTable(ing)
                     }
                 }
-                .padding(20)
+                .padding(DetailMetrics.edge)
                 .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
             }
             .navigationTitle(ing.name)
         } else {
-            ContentUnavailableView {
-                Label("No Ingress Selected", systemImage: "globe")
-            } description: {
-                Text("Choose an ingress to see its hosts and paths.")
-            }
+            NothingSelected(type: .ingresses)
         }
     }
 
@@ -152,9 +119,9 @@ struct IngressDetailView: View {
 
     private func pathsTable(_ ing: K8sIngress) -> some View {
         VStack(spacing: 0) {
-            HStack(spacing: 12) {
-                Text("HOST").frame(maxWidth: 200, alignment: .leading)
-                Text("PATH").frame(maxWidth: .infinity, alignment: .leading)
+            PathColumns {
+                Text("HOST")
+                Text("PATH")
                 Text("SERVICE")
             }
             .font(.system(size: 10.5, weight: .semibold))
@@ -163,16 +130,20 @@ struct IngressDetailView: View {
             .padding(.bottom, 6)
             ForEach(Array(ing.rules.enumerated()), id: \.offset) { i, rule in
                 if i > 0 { Divider() }
-                HStack(spacing: 12) {
-                    Text(rule.host)
+                PathColumns {
+                    Text(verbatim: rule.host)
                         .font(.system(size: 11, design: .monospaced))
                         .foregroundStyle(Theme.text2)
                         .lineLimit(1)
-                    Text(rule.path)
-                        .lineLimit(1)
                         .truncationMode(.middle)
+                        .tip(rule.host)
+                        .rowPart("host \(i)")
+                    Text(verbatim: rule.path)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
                         .font(.system(size: 11, weight: .semibold, design: .monospaced))
-                    Spacer()
+                        .tip(rule.path)
+                        .rowPart("path \(i)")
                     // The backend service is a link, not a label: routing
                     // questions end at the service, so take the user there.
                     Button {
@@ -184,7 +155,8 @@ struct IngressDetailView: View {
                             .truncationMode(.middle)
                     }
                     .buttonStyle(Theme.ChipButton())
-                    .tip("Open service \(rule.serviceName)")
+                    .tip("Open service \(rule.serviceName), port \(String(rule.servicePort))")
+                    .rowPart("backend \(i)")
                 }
                 .padding(.vertical, 7)
             }
@@ -211,6 +183,39 @@ struct IngressDetailView: View {
             } else {
                 state.showToast("Service \(name) isn't in the current namespace scope", isError: true)
             }
+        }
+    }
+}
+
+/// The three columns of an ingress's paths, the same for headings and rows:
+/// the service at the right with 30 %, the path 25 %, the host the rest.
+struct PathColumns: Layout {
+    static let gap: CGFloat = 12
+
+    static func widths(_ width: CGFloat) -> [CGFloat] {
+        guard width.isFinite, width > 2 * gap else { return [0, 0, 0] }
+        let path = width * 0.25, service = width * 0.30
+        return [max(0, width - path - service - 2 * gap), path, service]
+    }
+
+    private func full(_ proposal: ProposedViewSize) -> CGFloat {
+        guard let width = proposal.width, width.isFinite else { return 480 }
+        return max(0, width)
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = full(proposal)
+        let height = zip(subviews, Self.widths(width)).map { $0.sizeThatFits(ProposedViewSize(width: $1, height: nil)).height }.max() ?? 0
+        return CGSize(width: width, height: height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var x = bounds.minX
+        for (i, (part, width)) in zip(subviews, Self.widths(bounds.width)).enumerated() {
+            let last = i == 2
+            part.place(at: CGPoint(x: last ? bounds.maxX : x, y: bounds.midY), anchor: last ? .trailing : .leading,
+                       proposal: ProposedViewSize(width: width, height: nil))
+            x += width + Self.gap
         }
     }
 }

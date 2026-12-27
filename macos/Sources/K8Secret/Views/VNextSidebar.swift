@@ -235,6 +235,7 @@ struct VNextSidebar: View {
     var markLanded = false
     /// Wide enough for the longest name beside a three-digit count.
     static let expandedWidth: CGFloat = 216
+    static let collapsedWidth: CGFloat = 56
     static let expandedInset: CGFloat = 10
     @State private var flyout = false
     @State private var hoverGen = 0
@@ -248,9 +249,9 @@ struct VNextSidebar: View {
         ZStack(alignment: .topLeading) {
             // Layout slot: reserves rail width only.
             railContent(collapsed: collapsed)
-                .frame(width: collapsed ? 56 : Self.expandedWidth)
+                .frame(width: collapsed ? Self.collapsedWidth : Self.expandedWidth)
         }
-        .frame(width: collapsed ? 56 : Self.expandedWidth)
+        .frame(width: collapsed ? Self.collapsedWidth : Self.expandedWidth)
         .background(alignment: .leading) { zoneWash }
         .overlay(alignment: .trailing) { hairline }
         .overlay(alignment: .topLeading) {
@@ -370,6 +371,7 @@ struct VNextSidebar: View {
                                 .font(.system(size: 10.5, weight: .semibold))
                                 .kerning(1.05)
                                 .foregroundStyle(Theme.text3)
+                                .rowPart("heading \(label)")
                                 .padding(.horizontal, 12)
                                 .padding(.top, 14)
                                 .padding(.bottom, 6)
@@ -427,6 +429,7 @@ struct VNextSidebar: View {
                                 .font(.system(size: 10.5, weight: .semibold))
                                 .kerning(1.05)
                                 .foregroundStyle(Theme.text3)
+                                .rowPart("heading \(label)")
                                 .padding(.horizontal, 12)
                                 .padding(.top, 14)
                                 .padding(.bottom, 6)
@@ -440,7 +443,7 @@ struct VNextSidebar: View {
                         }
                     }
                 }
-                .padding(.horizontal, 8)
+                .padding(.horizontal, Self.expandedInset)
                 .padding(.top, 6)
             }
             PortForwardsFooter()
@@ -491,6 +494,7 @@ struct ExpandedNavRow: View {
                     .font(.system(size: 15, weight: isSelected ? .semibold : .regular))
                     .foregroundStyle(isSelected ? Theme.text : Theme.text2)
                     .lineLimit(1)
+                    .rowPart("title \(destination.title)")
                     .frame(maxWidth: .infinity, alignment: .leading)
                 // Zero is an answer — "nothing here" is worth reading, and a
                 // rail where some items carry a number and others don't looks
@@ -505,7 +509,7 @@ struct ExpandedNavRow: View {
                 }
             }
             .padding(.horizontal, 12)
-            .padding(.vertical, 9)
+            .frame(height: 44)      // all nine rows show in a window 720 high
             .background {
                 if isSelected {
                     RoundedRectangle(cornerRadius: 14, style: .continuous)
@@ -527,6 +531,7 @@ struct ExpandedNavRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .rowPart("row \(destination.title)")
         .onHover { hovering = $0 }
         .onAppear {
             if ProcessInfo.processInfo.environment["K8SECRET_UITEST_HOVER"] == destination.title {
@@ -694,7 +699,8 @@ struct PortForwardsFooter: View {
                 .font(.system(size: 10.5, weight: .semibold))
                 .kerning(1.05)
                 .foregroundStyle(Theme.text3)
-                .padding(.horizontal, 12)
+                .rowPart("heading forwards")
+                .padding(.horizontal, 8)
                 .padding(.bottom, 6)
 
             if mine.isEmpty {
@@ -703,6 +709,7 @@ struct PortForwardsFooter: View {
                 Text("None active")
                     .font(.system(size: 11.5))
                     .foregroundStyle(Theme.text3)
+                    .rowPart("none active")
                     .padding(.horizontal, 8)
                     .padding(.vertical, 6)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -730,21 +737,25 @@ struct PortForwardChip: View {
     let forward: PortForward
     @State private var hovering = false
     @State private var stopHovering = false
-    @State private var pulse = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         HStack(spacing: 8) {
-            Circle()
-                .fill(forward.status == .active ? Theme.ok : Theme.warn)
-                .frame(width: 6, height: 6)
-                .opacity(pulse ? 0.35 : 1)
-            Text(":\(String(forward.localPort)) → \(forward.displayName):\(String(forward.remotePort))")
-                .font(.system(size: 11.5, design: .monospaced))
-                .foregroundStyle(Theme.text2)
-                .lineLimit(1)
-                .truncationMode(.middle)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            PulsingDot(color: forward.status == .active ? Theme.ok : forward.status == .failed ? Theme.bad : Theme.warn,
+                       pulses: forward.status == .active)
+            // The local port is what one types, so it stays whole.
+            HStack(spacing: 0) {
+                Text(verbatim: ":\(String(forward.localPort)) → ")
+                    .fixedSize()
+                    .rowPart("chip port")
+                Text(verbatim: forward.displayName)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .rowPart("chip name")
+            }
+            .font(.system(size: 11.5, design: .monospaced))
+            .foregroundStyle(Theme.text2)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .tip("localhost:\(String(forward.localPort)) → \(forward.displayName):\(String(forward.remotePort))\(failure)")
             Button {
                 PortForwardManager.shared.stop(id: forward.id)
             } label: {
@@ -763,12 +774,18 @@ struct PortForwardChip: View {
         .padding(.vertical, 6)
         .background(hovering ? Theme.inset : Color.clear, in: RoundedRectangle(cornerRadius: 7))
         .onHover { hovering = $0 }
-        .onAppear {
-            guard forward.status == .active, !reduceMotion else { return }
-            withAnimation(.easeInOut(duration: 1.0).repeatForever()) { pulse = true }
-        }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("Forwarding localhost \(forward.localPort) to \(forward.displayName)")
+        .accessibilityLabel("\(state) localhost \(String(forward.localPort)) to \(forward.displayName), port \(String(forward.remotePort))")
+    }
+
+    private var failure: String { forward.status == .failed ? "\n\(forward.error ?? "Failed")" : "" }
+    private var state: String {
+        switch forward.status {
+        case .active: "Forwarding"
+        case .starting: "Starting to forward"
+        case .reconnecting: "Reconnecting"
+        case .failed: "Failed to forward"
+        }
     }
 }
 

@@ -206,6 +206,39 @@ final class PortForwardFromDockTests: XCTestCase {
         XCTAssertEqual(KubectlMessage.readable(String(repeating: "x", count: 5000))?.count, KubectlMessage.maxLength + 1)
     }
 
+    /// As kubectl 1.36 writes it, when the kubeconfig was changed under a connected app.
+    func testAProxyURLThatKubectlCannotReadIsHidden() {
+        for (quoted, plain) in [("http://al:PASSWORD/x@127.0.0.1:1", "http://al:PASSWORD/x@127.0.0.1:1"),
+                                (#"http://al:PASS\"WORD/x@127.0.0.1:1"#, #"http://al:PASS"WORD/x@127.0.0.1:1"#),
+                                ("http://al:PASS WORD/x@127.0.0.1:1", "http://al:PASS WORD/x@127.0.0.1:1")] {
+            XCTAssertEqual(
+                KubectlMessage.readable("error: invalid 'proxy-url' \"\(quoted)\" for cluster \"shop\": could not parse: \(plain)\nnext line\n"),
+                "invalid 'proxy-url' [hidden] for cluster \"shop\": could not parse: [hidden]\nnext line")
+        }
+        XCTAssertEqual(KubectlMessage.readable(#"invalid 'proxy-url' "ftp://al:PASSWORD@h:1" for cluster "shop": unsupported scheme "ftp", must be http, https, or socks5"#),
+                       #"invalid 'proxy-url' [hidden] for cluster "shop": unsupported scheme "ftp", must be http, https, or socks5"#)
+    }
+
+    func testSecretAccessKeysAreHiddenAndWhatStandsBesideThemIsNot() {
+        for (text, expected) in [
+            ("AWS_REGION=eu-west-1 AWS_SECRET_ACCESS_KEY=wJal/rXUt+nFEMI AWS_PROFILE=shop", "AWS_REGION=eu-west-1 AWS_SECRET_ACCESS_KEY=[hidden] AWS_PROFILE=shop"),
+            ("region: eu-west-1, secret_access_key: wJalrX, profile: shop", "region: eu-west-1, secret_access_key: [hidden], profile: shop"),
+            (#"{"SecretAccessKey": "wJalrX", "Region": "eu-west-1"}"#, #"{"SecretAccessKey": "[hidden]", "Region": "eu-west-1"}"#),
+            ("{'SecretAccessKey': 'wJalrX', 'Region': 'eu-west-1'}", "{'SecretAccessKey': '[hidden]', 'Region': 'eu-west-1'}"),
+            ("AWS_SECRET_ACCESS_KEY='wJal/rXUt+nFEMI' AWS_PROFILE='shop'", "AWS_SECRET_ACCESS_KEY='[hidden]' AWS_PROFILE='shop'"),
+            ("{'token': 'abcdef', 'user': 'ada'}", "{'token': '[hidden]', 'user': 'ada'}"),
+            ("password='abcdef' user='ada'", "password='[hidden]' user='ada'"),
+            ("api-key: 'abcdefghijklmnop', region: 'eu'", "api-key: '[hidden]', region: 'eu'"),
+        ] {
+            XCTAssertEqual(KubectlMessage.readable(text), expected)
+        }
+        for text in ["secrets 'api-key' not found", "'token' is not set in profile 'shop'", "can't read the password: 'no' given",
+                     "no access key found for profile shop", "secretKeyRef: shop-db", "proxy-url is not set",
+                     "invalid configuration: no server found for cluster \"shop\""] {
+            XCTAssertEqual(KubectlMessage.readable(text), text)
+        }
+    }
+
     func testOrdinarySentencesAreNotHidden() {
         for text in ["getting token: exec: not found", "the server requires basic authentication",
                      "invalid bearer token", "secrets \"api-key\" not found", "https://127.0.0.1:6443/api?timeout=32s"] {

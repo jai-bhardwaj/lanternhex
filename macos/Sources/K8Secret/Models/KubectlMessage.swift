@@ -52,6 +52,13 @@ enum KubectlMessage {
                                       "To learn more about this feature", "#client-go-credential-plugins"]
 
     private static let hidden: [(String, String)] = [
+        // kubectl repeats a proxy-url it can't read, password and all: once in
+        // quotes, with \" for a quote inside, and once to the end of the line.
+        (#"(proxy-url'?\s+)"(?:[^"\\]|\\.)*""#, "$1[hidden]"),
+        (#"(could not parse: ).*"#, "$1[hidden]"),
+        // AWS_SECRET_ACCESS_KEY=…, secret_access_key: …, "SecretAccessKey": "…",
+        // and all of them in single quotes too.
+        (#"(\b[a-z0-9_-]*(secret|access)[_-]?(access[_-]?)?key["']?\s*[=:]\s*["']?)(?!\[hidden\])[^\s"',;&]{4,}"#, "$1[hidden]"),
         // A name and password in an address.
         (#"://[^\s/"'@]*@"#, "://"),
         (#"\b(bearer|basic)\s+[A-Za-z0-9._~+/=-]{16,}"#, "$1 [hidden]"),
@@ -60,7 +67,7 @@ enum KubectlMessage {
         (#"(k8s-aws-v1\.)[A-Za-z0-9_-]+"#, "$1[hidden]"),
         // token=…, "password": "…". After a colon only a long word: kubectl also
         // writes sentences such as "getting token: exec: not found".
-        (#"("?\b[a-z0-9_-]*(token|password|passwd|secret|api[_-]?key)"?\s*(=\s*"?|:\s*"))(?!\[hidden\])[^\s"',;&]{4,}"#,
+        (#"(["']?\b[a-z0-9_-]*(token|password|passwd|secret|api[_-]?key)["']?\s*(=\s*["']?|:\s*["']))(?!\[hidden\])[^\s"',;&]{4,}"#,
          "$1[hidden]"),
         (#"(\b[a-z0-9_-]*(token|password|passwd|secret|api[_-]?key):\s*)(?!\[hidden\])[^\s"',;&]{12,}"#, "$1[hidden]"),
     ]

@@ -27,52 +27,47 @@ struct BulkImportSheet: View {
             HStack {
                 Image(systemName: "square.and.arrow.down")
                     .foregroundStyle(accent)
-                Text("Bulk Import")
-                    .font(.system(size: 15, weight: .semibold, design: .monospaced))
+                Text("Bulk Import").sheetTitle("Bulk Import")
                 Spacer()
             }
 
             // Format + Mode pickers
-            HStack(spacing: 16) {
-                Picker("Format", selection: $format) {
-                    ForEach(ImportFormat.allCases, id: \.self) { f in
-                        Text(f.rawValue).tag(f)
-                    }
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 16) {
+                    formatPicker
+                    modePicker
+                    modeHint
                 }
-                .pickerStyle(.segmented)
-                .frame(maxWidth: 200)
-
-                Picker("Mode", selection: $mode) {
-                    ForEach(ImportMode.allCases, id: \.self) { m in
-                        Text(m.rawValue).tag(m)
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(spacing: 16) {
+                        formatPicker
+                        modePicker
                     }
+                    modeHint
                 }
-                .pickerStyle(.segmented)
-                .frame(maxWidth: 200)
-
-                Spacer()
-
-                Text(mode == .merge ? "Add/overwrite existing keys" : "Replace all keys")
-                    .font(.system(size: 11, design: .monospaced))
-                    .foregroundStyle(Theme.text2)
+                VStack(alignment: .leading, spacing: 10) {
+                    formatPicker
+                    modePicker
+                    modeHint
+                }
             }
 
             // Input
             VStack(alignment: .leading, spacing: 4) {
                 HStack {
                     Text("PASTE DATA")
-                        .font(.system(size: 11, weight: .bold, design: .monospaced))
+                        .font(.system(size: 11, weight: .bold))
                         .foregroundStyle(Theme.text2)
                     Spacer()
                     if !input.isEmpty {
                         Text(verbatim: "\(input.components(separatedBy: "\n").count) lines")
-                            .font(.system(size: 10.5, design: .monospaced))
+                            .font(.system(size: 10.5))
                             .foregroundStyle(Theme.text3)
                     }
                 }
                 TextEditor(text: $input)
                     .font(.system(size: 12.5, design: .monospaced))
-                    .frame(height: 160)
+                    .frame(minHeight: 60, idealHeight: 160, maxHeight: 160)
                     .padding(4)
                     .background(.quaternary, in: RoundedRectangle(cornerRadius: 6))
                     .scrollContentBackground(.hidden)
@@ -85,11 +80,11 @@ struct BulkImportSheet: View {
             // pushed the buttons out of the window.
             VStack(alignment: .leading, spacing: 4) {
                 Text(verbatim: parsedPairs.isEmpty ? "PREVIEW" : "PREVIEW (\(parsedPairs.count) keys)")
-                    .font(.system(size: 11, weight: .bold, design: .monospaced))
+                    .font(.system(size: 11, weight: .bold))
                     .foregroundStyle(Theme.text2)
 
                 ScrollView { preview.frame(maxWidth: .infinity, alignment: .leading) }
-                    .frame(height: 150)
+                    .frame(minHeight: 60, idealHeight: 150, maxHeight: 150)
                     .background(.quaternary.opacity(0.3), in: RoundedRectangle(cornerRadius: 6))
             }
 
@@ -97,8 +92,9 @@ struct BulkImportSheet: View {
             HStack {
                 Spacer()
                 Button("Cancel") { dismiss() }
+                    .buttonStyle(Theme.SoftPill())
                     .keyboardShortcut(.cancelAction)
-                Button("Import \(parsedPairs.count) Keys") {
+                Button("Import \(parsedPairs.count) Key\(parsedPairs.count == 1 ? "" : "s")") {
                     state.bulkImport(pairs: parsedPairs, replace: mode == .replace)
                     dismiss()
                 }
@@ -106,17 +102,44 @@ struct BulkImportSheet: View {
                 .buttonStyle(Theme.PrimaryPill())
                 .disabled(parsedPairs.isEmpty)
             }
+            .rowPart("sheet buttons")
         }
-        .padding(24)
-        .frame(minWidth: 540, idealWidth: 640, maxWidth: 640)
-        .background(Theme.CanvasBackground(tint: state.clusterTint, hero: false))
+        .sheetFrame(width: 600)
+    }
+
+    private var formatPicker: some View {
+        Picker("Format", selection: $format) {
+            ForEach(ImportFormat.allCases, id: \.self) { f in
+                Text(f.rawValue).tag(f)
+            }
+        }
+        .pickerStyle(.segmented)
+        .fixedSize()
+    }
+
+    private var modePicker: some View {
+        Picker("Mode", selection: $mode) {
+            ForEach(ImportMode.allCases, id: \.self) { m in
+                Text(m.rawValue).tag(m)
+            }
+        }
+        .pickerStyle(.segmented)
+        .fixedSize()
+    }
+
+    private var modeHint: some View {
+        Text(mode == .merge ? "Add/overwrite existing keys" : "Replace all keys")
+            .font(.system(size: 11))
+            .foregroundStyle(Theme.text2)
+            .fixedSize()
+            .rowPart("mode hint")
     }
 
     @ViewBuilder
     private var preview: some View {
         if let error = parseError {
             Label(error, systemImage: "exclamationmark.triangle.fill")
-                .font(.system(size: 11, design: .monospaced))
+                .font(.system(size: 11))
                 .foregroundStyle(Theme.bad)
                 .padding(8)
         } else if parsedPairs.isEmpty {

@@ -12,12 +12,39 @@ struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        @Bindable var state = state
         VStack(alignment: .leading, spacing: 16) {
             Text("Settings")
                 .font(.system(size: 15, weight: .bold))
                 .foregroundStyle(Theme.text)
+                .rowPart("settings title")
 
+            FitOrScroll { sections.frame(maxWidth: .infinity, alignment: .leading).background { Color.clear.rowPart("settings middle") } }
+
+            HStack {
+                Spacer()
+                Button("Done") { state.settingsOpen = false }
+                    .buttonStyle(Theme.PrimaryPill())
+                    .keyboardShortcut(.defaultAction)
+                    // Esc closes Settings too, like every other panel.
+                    .background {
+                        Button("") { state.settingsOpen = false }
+                            .keyboardShortcut(.cancelAction)
+                            .opacity(0)
+                            .frame(width: 0, height: 0)
+                            .accessibilityHidden(true)
+                    }
+                    .rowPart("settings button")
+            }
+        }
+        .padding(26)
+        .frame(maxWidth: 460)
+        .popGlass(radius: 22)
+        .sheet(isPresented: $showFeedback) { FeedbackSheet().tooltipHost() }
+    }
+
+    /// Between the title and "Done", which always stay in sight.
+    private var sections: some View {
+        VStack(alignment: .leading, spacing: 16) {
             // Cluster color — paints the whole canvas.
             VStack(alignment: .leading, spacing: 6) {
                 Text("Cluster color — \(state.context)")
@@ -122,27 +149,7 @@ struct SettingsView: View {
                 }
                 .buttonStyle(Theme.SoftPill())
             }
-
-            HStack {
-                Spacer()
-                Button("Done") { state.settingsOpen = false }
-                    .buttonStyle(Theme.PrimaryPill())
-                    .keyboardShortcut(.defaultAction)
-                    // Esc closes Settings too, like every other panel.
-                    .background {
-                        Button("") { state.settingsOpen = false }
-                            .keyboardShortcut(.cancelAction)
-                            .opacity(0)
-                            .frame(width: 0, height: 0)
-                            .accessibilityHidden(true)
-                    }
-            }
         }
-        .padding(26)
-        .frame(maxWidth: 460)
-        .fixedSize(horizontal: false, vertical: true)
-        .popGlass(radius: 22)
-        .sheet(isPresented: $showFeedback) { FeedbackSheet().tooltipHost() }
     }
 
     /// Applied at launch too, from K8SecretApp.
@@ -180,15 +187,18 @@ struct FeedbackSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Send feedback").font(.system(size: 13, weight: .semibold))
+            Text("Send feedback").sheetTitle("Send feedback")
             Text("What's broken, confusing, or missing? This opens a GitHub issue with your text prefilled.")
                 .font(.system(size: 11))
                 .foregroundStyle(Theme.text2)
+                .fixedSize(horizontal: false, vertical: true)
 
             TextEditor(text: $message)
                 .font(.system(size: 12.5))
                 .frame(minHeight: 110)
-                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(.separator))
+                .padding(4)
+                .background(.quaternary, in: RoundedRectangle(cornerRadius: 6))
+                .scrollContentBackground(.hidden)
 
             Toggle(isOn: $includeDiagnostics) {
                 VStack(alignment: .leading, spacing: 2) {
@@ -196,20 +206,22 @@ struct FeedbackSheet: View {
                     Text("App version, macOS version, context count. Never secret values, kubeconfig contents, or cluster names.")
                         .font(.system(size: 11))
                         .foregroundStyle(Theme.text2)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
 
             HStack {
                 Spacer()
                 Button("Cancel") { dismiss() }
+                    .buttonStyle(Theme.SoftPill())
+                    .keyboardShortcut(.cancelAction)
                 Button("Open GitHub issue") { send() }
                     .buttonStyle(Theme.PrimaryPill())
                     .disabled(message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
+            .rowPart("sheet buttons")
         }
-        .padding(20)
-        .frame(minWidth: 460)
-        .background(Theme.CanvasBackground(tint: state.clusterTint, hero: false))
+        .sheetFrame(width: 460, padding: 20)
     }
 
     /// A title for the issue, taken from what the user actually wrote.
