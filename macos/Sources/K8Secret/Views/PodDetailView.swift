@@ -48,8 +48,9 @@ struct PodDetailView: View {
             case .overview:
                 SteadyScroll {
                     VStack(alignment: .leading, spacing: 20) {
-                        if pod.isCrashLooping {
-                            crashBanner(pod)
+                        if pod.isRestartLooping || pod.phase == "Failed" {
+                            WhyPanel(deployment: state.deployment(of: pod), pod: pod,
+                                     readLog: { state.podDetailTab = .logs })
                         }
                         statTiles(pod)
                         infoSection(pod)
@@ -75,9 +76,19 @@ struct PodDetailView: View {
                 ResourceYAMLView(type: .pods, namespace: pod.namespace, name: pod.name)
             }
         }
+        .kubectlLine(.pods, pod.namespace, pod.name, commandView)
         .navigationTitle(pod.name)
     }
 
+
+    private var commandView: Kubectl.View {
+        switch state.podDetailTab {
+        case .overview: .overview
+        case .logs: .logs
+        case .events: .events
+        case .yaml: .yaml
+        }
+    }
 
     @ViewBuilder
     private func labelsBlock(_ pod: K8sPod) -> some View {
@@ -87,10 +98,7 @@ struct PodDetailView: View {
         }
     }
 
-    @ViewBuilder
-    private var eventsBlock: some View {
-        if !state.events.isEmpty { eventsSection }
-    }
+    private var eventsBlock: some View { eventsSection }
 
     // MARK: - Sections
 
@@ -128,14 +136,9 @@ struct PodDetailView: View {
         }
         .buttonStyle(Theme.SoftPill())
         .tip("Refresh (⌘R)")
-        Button("Delete") {
-            state.confirm(
-                title: "Delete \(pod.name)?",
-                message: "In \(pod.namespace). If a controller owns this pod, Kubernetes will start a replacement immediately.",
-                confirmLabel: "Delete"
-            ) { await state.deletePod(pod) }
-        }
+        Button("Delete") { state.requestDelete(pod) }
             .buttonStyle(Theme.DangerPill())
+            .disabled(state.clusterUnreachable)
             .tip("Delete pod")
     }
 
@@ -149,7 +152,7 @@ struct PodDetailView: View {
             if names.count > 1 {
                 Menu {
                     ForEach(names, id: \.self) { name in
-                        Button(name) { openShell(pod, container: name) }
+                        Button(name) { state.openShell(pod.namespace, pod.name, container: name) }
                     }
                 } label: {
                     HStack(spacing: 6) {
@@ -166,7 +169,7 @@ struct PodDetailView: View {
                 .fixedSize()
             } else {
                 Button {
-                    openShell(pod, container: names.first)
+                    state.openShell(pod.namespace, pod.name, container: names.first)
                 } label: {
                     Label("Shell", systemImage: "terminal")
                 }
@@ -176,31 +179,6 @@ struct PodDetailView: View {
         .disabled(!running)
         .tip(running ? "Open a shell in this pod, in Terminal" : "Only a running pod has a shell to open")
         .accessibilityLabel("Open a shell in \(pod.name)")
-    }
-
-    private func openShell(_ pod: K8sPod, container: String?) {
-        do {
-            try PodShell.open(context: state.context, namespace: pod.namespace,
-                              pod: pod.name, container: container)
-        } catch {
-            state.showToast("Couldn't open a shell: \(error.localizedDescription)", isError: true)
-        }
-    }
-
-    /// The prototype's red crash-loop banner: the diagnosis, above the fold.
-    private func crashBanner(_ pod: K8sPod) -> some View {
-        HStack(spacing: 10) {
-            Image(systemName: "exclamationmark.octagon.fill")
-                .foregroundStyle(Theme.bad)
-            Text("Crash-looping — \(pod.restarts) restart\(pod.restarts == 1 ? "" : "s"). Kubernetes is backing off before the next attempt.")
-                .font(.system(size: 12, weight: .semibold, design: .monospaced))
-                .foregroundStyle(Theme.bad)
-                .fixedSize(horizontal: false, vertical: true)
-            Spacer()
-        }
-        .padding(12)
-        .background(Theme.soft(Theme.bad), in: RoundedRectangle(cornerRadius: 12))
-        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Theme.bad.opacity(0.45), lineWidth: 1))
     }
 
     private func phaseBadge(_ pod: K8sPod) -> some View {
@@ -230,10 +208,7 @@ struct PodDetailView: View {
 
     private func infoSection(_ pod: K8sPod) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text("PLACEMENT")
-                .font(.system(size: 10, weight: .semibold))
-                .kerning(0.8)
-                .foregroundStyle(Theme.text3)
+            Text("Placement").sectionLabel()
                 .padding(.bottom, 4)
             KVDetailRow(label: "Node", value: pod.nodeName.isEmpty ? "—" : pod.nodeName)
             KVDetailRow(label: "Pod IP", value: pod.podIP.isEmpty ? "—" : pod.podIP, whole: true)
@@ -249,8 +224,7 @@ struct PodDetailView: View {
 
     private func containersSection(_ pod: K8sPod) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Label("Containers (\(pod.containers.count))", systemImage: "square.stack.3d.down.right")
-                .font(.system(size: 13, weight: .semibold, design: .monospaced))
+            Text("Containers").sectionLabel()
 
             ForEach(pod.containers, id: \.self) { container in
                 containerRow(container)
@@ -420,7 +394,7 @@ struct PodDetailView: View {
                 context: state.context, namespace: pod.namespace,
                 pod: pod.name, container: container))
         } label: {
-            Label("Live Tail", systemImage: "play.circle")
+            Label("Live tail", systemImage: "play.circle")
                 .font(.system(size: 11.5, weight: .semibold))
         }
         .buttonStyle(Theme.SoftPill())

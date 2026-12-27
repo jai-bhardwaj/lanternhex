@@ -1,204 +1,301 @@
 import SwiftUI
 
-/// ⌘K: jump to any resource in any namespace, or run an action, from one
-/// search field. The Raycast front-door pattern — the fastest path between
-/// "I'm thinking about the payments api" and looking at it.
-///
-/// Search spans the all-namespace arrays the Overview keeps warm, plus
-/// everything loaded in the current scope, plus namespaces and actions — so a
-/// hit can move scope, type, and selection in one keystroke.
+/// ⌘K: cluster, namespace, type, resource and what to do with it, in one line.
+/// Typed as words ("shop checkout logs"), or step by step with Tab.
+/// `ChainIndex` finds the rows; `AppState.run` does what they say.
 struct CommandPaletteView: View {
     @Environment(AppState.self) private var state
     @Environment(\.clusterAccent) private var accent
+    @Environment(\.openWindow) private var openWindow
     @State private var query = ""
+    @State private var links: [Chain.Link] = []
+    @State private var index: ChainIndex?
+    @State private var options: [Chain.Option] = []
     @State private var highlighted = 0
+    @State private var reading = true
     @FocusState private var fieldFocused: Bool
 
-    struct Item: Identifiable {
-        let id: String
-        let icon: String
-        let title: String
-        let subtitle: String
-        /// The cluster this row switches to: its name is never cut.
-        var cluster: String? = nil
-        let run: @MainActor (AppState) async -> Void
-    }
-
-    private var items: [Item] {
-        let q = query.lowercased().trimmingCharacters(in: .whitespaces)
-        // Ranked rather than first-come: with typo tolerance a loose match can
-        // turn up before an exact one, and the exact one must still win.
-        var scored: [(item: Item, score: Int, order: Int)] = []
-        var seen = Set<String>()
-
-        func consider(_ text: String, _ item: @autoclosure () -> Item) {
-            guard let score = FuzzyMatch.score(q, in: text) else { return }
-            let item = item()
-            guard seen.insert(item.id).inserted else { return }
-            scored.append((item, score, scored.count))
-        }
-
-        // Resources: all-namespace deployment/pod arrays; scoped others.
-        if !q.isEmpty {
-            for d in state.overviewDeployments {
-                consider(d.name, Item(id: "dep/\(d.id)", icon: ResourceType.deployments.icon,
-                                      title: d.name, subtitle: d.namespace) { s in
-                    await Self.jump(s, ns: d.namespace, type: .deployments) {
-                        s.selectedDeployment = s.deployments.first { $0.name == d.name }
-                    }
-                })
-            }
-            for p in state.overviewPods {
-                consider(p.name, Item(id: "pod/\(p.id)", icon: ResourceType.pods.icon,
-                                      title: p.name, subtitle: p.namespace) { s in
-                    await Self.jump(s, ns: p.namespace, type: .pods) {
-                        s.selectedPod = s.pods.first { $0.name == p.name }
-                    }
-                })
-            }
-            for sec in state.secrets {
-                consider(sec.name, Item(id: "sec/\(sec.id)", icon: ResourceType.secrets.icon,
-                                        title: sec.name, subtitle: sec.namespace) { s in
-                    await Self.jump(s, ns: sec.namespace, type: .secrets) {
-                        if let hit = s.secrets.first(where: { $0.name == sec.name }) {
-                            s.selectedSecret = hit
-                            await s.selectSecret(hit)
-                        }
-                    }
-                })
-            }
-            for svc in state.services {
-                consider(svc.name, Item(id: "svc/\(svc.id)", icon: ResourceType.services.icon,
-                                        title: svc.name, subtitle: svc.namespace) { s in
-                    await Self.jump(s, ns: svc.namespace, type: .services) {
-                        s.selectedService = s.services.first { $0.name == svc.name }
-                    }
-                })
-            }
-            for ns in state.namespaces {
-                consider(ns.name, Item(id: "ns/\(ns.id)", icon: "folder",
-                                       title: ns.name, subtitle: "namespace") { s in
-                    s.selectedNamespace = ns
-                    await s.selectNamespace(ns)
-                })
-            }
-        }
-
-        // Destinations + actions always match on empty query, filtered otherwise.
-        let destinations: [(AppDestination, String)] = [(.overview, "overview"), (.events, "events")]
-            + ResourceType.allCases.map { (.resource($0), $0.rawValue.lowercased()) }
-        for (dest, keyword) in destinations {
-            consider(keyword, Item(id: "go/\(keyword)", icon: dest.icon,
-                                   title: "Go to \(dest.title)", subtitle: "") { s in
-                await s.selectDestination(dest)
-            })
-        }
-        for ctx in state.availableContexts where ctx != state.context {
-            consider(ctx, Item(id: "ctx/\(ctx)", icon: "arrow.left.arrow.right",
-                               title: "Switch cluster → \(ctx)", subtitle: "", cluster: ctx) { s in
-                await s.switchContext(ctx)
-            })
-        }
-
-        return scored
-            .sorted { $0.score != $1.score ? $0.score > $1.score : $0.order < $1.order }
-            .prefix(12)
-            .map(\.item)
-    }
-
-    @MainActor
-    static func jump(_ s: AppState, ns: String, type: ResourceType,
-                             then: @MainActor () async -> Void) async {
-        await s.enterNamespace(ns)
-        await s.selectResourceType(type)
-        await then()
-    }
-
     var body: some View {
-        // Computed once per render: scoring every pod in the cluster is cheap
-        // once, but not three times.
-        let items = self.items
         VStack(spacing: 0) {
-            TextField("Search resources, namespaces and actions…", text: $query)
-                .textFieldStyle(.plain)
-                .font(.system(size: 15, weight: .semibold))
-                .padding(16)
-                .focused($fieldFocused)
-                .onSubmit { runHighlighted() }
-                .onChange(of: query) { _, _ in highlighted = 0 }
-
-            Divider()
-
-            if items.isEmpty {
-                Text("No matches.")
+            field
+            Theme.line.frame(height: 1)
+            if options.isEmpty {
+                Text(verbatim: nothing)
+                    .font(.system(size: 12.5))
                     .foregroundStyle(Theme.text2)
-                    .padding(20)
+                    .lineLimit(3)
+                    .truncationMode(.middle)
+                    .multilineTextAlignment(.center)
+                    .padding(24)
             } else {
-                ScrollView {
-                    VStack(spacing: 2) {
-                        ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
-                            row(item, isHighlighted: index == highlighted)
-                                .onTapGesture { run(item) }
-                        }
-                    }
-                    .padding(6)
-                }
-                .frame(maxHeight: 320)
+                rows
             }
+            Theme.line.frame(height: 1)
+            footer
         }
-        .frame(width: 520)
+        .frame(maxWidth: 600)
         .popGlass(radius: 18)
-        .onAppear {
-            fieldFocused = true
-            // Warm the all-namespace arrays so pods/deployments anywhere match.
-            Task { await state.loadOverview() }
+        .padding(.horizontal, 20)
+        .background(KeyDownMonitor(handle: key))
+        .onAppear(perform: open)
+        .task {
+            await state.loadSearch()
+            guard !Task.isCancelled else { return }
+            index = state.chainIndex()
+            reading = false
+            find(keeping: true)
         }
         .onKeyPress(.downArrow) { move(1); return .handled }
         .onKeyPress(.upArrow) { move(-1); return .handled }
         .onKeyPress(.escape) { state.paletteOpen = false; return .handled }
     }
 
-    private func row(_ item: Item, isHighlighted: Bool) -> some View {
+    // MARK: The line at the top
+
+    private var field: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 13))
+                .foregroundStyle(Theme.text3)
+            ForEach(Array(links.enumerated()), id: \.offset) { i, link in
+                Text(verbatim: link.title)
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(Theme.text)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .tip(link.title)
+                    .frame(maxWidth: 170)
+                    .fixedSize(horizontal: links.count < 3, vertical: false)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .background(Theme.soft(accent), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                    .rowPart("step \(i)")
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 8, weight: .semibold))
+                    .foregroundStyle(Theme.text3)
+            }
+            TextField(prompt, text: $query)
+                .textFieldStyle(.plain)
+                .font(.system(size: 15))
+                .focused($fieldFocused)
+                .frame(minWidth: 120)
+                .onSubmit(runHighlighted)
+                .onChange(of: query) { _, _ in find() }
+        }
+        .padding(.horizontal, 16)
+        .frame(height: 50)
+    }
+
+    private var prompt: String {
+        switch links.last {
+        case nil: "Try “shop checkout logs”"
+        case .cluster(let name): "What to open on \(name)"
+        case .namespace: "A type, a name or both"
+        case .kind(let kind): "Which \(kind.singular.lowercased())"
+        case .thing: "What to do with it"
+        case .scale: "How many replicas"
+        }
+    }
+
+    private var nothing: String {
+        if index == nil || reading, !query.isEmpty { return "Still reading the names in \(state.context)…" }
+        if case .scale? = links.last { return "Type a number from \(Chain.replicas.lowerBound) to \(Chain.replicas.upperBound)." }
+        return query.isEmpty ? "Nothing here." : "Nothing fits “\(query)”. Try fewer words, or only a part of the name."
+    }
+
+    // MARK: The rows
+
+    private var rows: some View {
+        ScrollViewReader { scroll in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 1) {
+                    ForEach(Array(options.enumerated()), id: \.element.id) { i, option in
+                        if !option.group.isEmpty, i == 0 || options[i - 1].group != option.group {
+                            Text(verbatim: option.group)
+                                .font(.system(size: 11.5, weight: .medium))
+                                .foregroundStyle(Theme.text2)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                                .padding(.horizontal, 12)
+                                .padding(.top, i == 0 ? 6 : 12)
+                                .padding(.bottom, 3)
+                        }
+                        row(option, isHighlighted: i == highlighted)
+                            .onTapGesture { run(option) }
+                    }
+                }
+                .padding(6)
+            }
+            .frame(maxHeight: 340)
+            .onChange(of: highlighted) { _, now in
+                if options.indices.contains(now) { scroll.scrollTo(options[now].id) }
+            }
+        }
+    }
+
+    private func row(_ option: Chain.Option, isHighlighted: Bool) -> some View {
         HStack(spacing: 10) {
-            Image(systemName: item.icon)
+            Image(systemName: option.icon)
                 .font(.system(size: 13))
                 .frame(width: 20)
                 .foregroundStyle(isHighlighted ? accent : Theme.text2)
-            if let cluster = item.cluster {
-                Text(verbatim: ResourceNameText.wrappable(item.title))
+            if let cluster = option.cluster {
+                Text(verbatim: ResourceNameText.wrappable(option.trail.joined(separator: " › ")))
                     .wholeClusterName(cluster)
             } else {
-                Text(verbatim: ResourceNameText.wrappable(item.title))
-                    .resourceName(item.title)
+                Text(trail(option))
+                    .resourceName(option.trail.joined(separator: " › "))
             }
-            Spacer()
-            if !item.subtitle.isEmpty {
-                Text(item.subtitle)
-                    .font(.system(size: 11))
-                    .foregroundStyle(Theme.text3)
+            if option.state != .fine {
+                Circle().fill(option.state == .broken ? Theme.bad : Theme.warn).frame(width: 7, height: 7)
+                    .accessibilityLabel(option.state == .broken ? "Broken" : "Starting")
+            }
+            Spacer(minLength: 8)
+            if !option.note.isEmpty {
+                Text(verbatim: option.note)
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(Theme.text2)
+                    .lineLimit(1)
                     .truncationMode(.middle)
                     .layoutPriority(-1)
             }
         }
         .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-        .background(isHighlighted ? Theme.soft(accent) : Color.clear,
-                    in: RoundedRectangle(cornerRadius: 8))
+        .padding(.vertical, 7)
+        .background(isHighlighted ? Theme.soft(accent) : Color.clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
         .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(isHighlighted ? [.isButton, .isSelected] : .isButton)
+    }
+
+    /// The last step in full ink, what leads to it quieter.
+    private func trail(_ option: Chain.Option) -> AttributedString {
+        var out = AttributedString()
+        for (i, part) in option.trail.enumerated() {
+            let last = i == option.trail.count - 1
+            var text = AttributedString(ResourceNameText.wrappable(part) + (last ? "" : "  ›  "))
+            text.foregroundColor = last ? Theme.text : Theme.text2
+            out += text
+        }
+        return out
+    }
+
+    private var footer: some View {
+        HStack(spacing: 14) {
+            hint("return", returnDoes)
+            if let option = current, !option.links.isEmpty { hint("tab", "Next step") }
+            if !links.isEmpty { hint("delete", "Step back") }
+            Spacer(minLength: 0)
+            if reading {
+                Text("Reading names…").foregroundStyle(Theme.text3)
+            }
+        }
+        .font(.system(size: 11.5))
+        .foregroundStyle(Theme.text2)
+        .lineLimit(1)
+        .padding(.horizontal, 16)
+        .frame(height: 34)
+    }
+
+    private func hint(_ icon: String, _ does: String) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: icon == "tab" ? "arrow.right.to.line" : icon == "delete" ? "delete.left" : "return")
+                .font(.system(size: 10.5))
+            Text(does)
+        }
+        .fixedSize()
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(icon.capitalized): \(does)")
+    }
+
+    private var returnDoes: String {
+        guard let option = current else { return "Run" }
+        if opensNextStep(option) { return "Choose how many" }
+        return switch option.move {
+        case .go(let cluster, _, _): cluster == nil ? "Show" : "Connect and show"
+        case .search: "Connect and look"
+        case .screen: "Show"
+        case .scale: "Scale"
+        case .act(.open, _): "Open"
+        case .act(let action, _): action.title
+        }
+    }
+
+    // MARK: What the keys do
+
+    private var current: Chain.Option? { options.indices.contains(highlighted) ? options[highlighted] : nil }
+
+    private func open() {
+        fieldFocused = true
+        if let start = state.paletteStart {
+            links = start.links
+            query = start.words
+            state.paletteStart = nil
+        }
+        index = state.chainIndex()
+        find()
+    }
+
+    private func find(keeping: Bool = false) {
+        let before = current?.id
+        options = index?.options(links: links, query: query) ?? []
+        highlighted = keeping ? options.firstIndex { $0.id == before } ?? 0 : 0
+    }
+
+    private func key(_ event: NSEvent) -> Bool {
+        guard event.isPlain, event.editor?.hasMarkedText() != true else { return false }
+        switch event.keyCode {
+        case 48:
+            if event.modifierFlags.contains(.shift) { stepBack() } else if let current { add(current) }
+            return true
+        case 124:
+            guard let editor = event.editor, editor.selectedRange().location == (editor.string as NSString).length,
+                  let current, !current.links.isEmpty else { return false }
+            add(current)
+            return true
+        case 51:
+            guard query.isEmpty, !links.isEmpty else { return false }
+            stepBack()
+            return true
+        default: return false
+        }
+    }
+
+    private func add(_ option: Chain.Option) {
+        guard !option.links.isEmpty else { return }
+        // A resource stands for the steps before it, and Scale for its resource.
+        if case .thing? = option.links.first { links = [] }
+        if case .scale? = option.links.last { links = [] }
+        links += option.links
+        query = ""
+        find()
+    }
+
+    private func stepBack() {
+        guard !links.isEmpty else { return }
+        if case .scale(let thing)? = links.last { links = [.thing(thing)] } else { links.removeLast() }
+        find()
     }
 
     private func move(_ delta: Int) {
-        guard !items.isEmpty else { return }
-        highlighted = max(0, min(items.count - 1, highlighted + delta))
+        guard !options.isEmpty else { return }
+        highlighted = max(0, min(options.count - 1, highlighted + delta))
+    }
+
+    private func opensNextStep(_ option: Chain.Option) -> Bool {
+        if case .act(.scale, _) = option.move { return true }
+        return false
     }
 
     private func runHighlighted() {
-        guard items.indices.contains(highlighted) else { return }
-        run(items[highlighted])
+        guard let current else { return }
+        run(current)
     }
 
-    private func run(_ item: Item) {
+    private func run(_ option: Chain.Option) {
+        if opensNextStep(option) { return add(option) }
         state.paletteOpen = false
-        Task { await item.run(state) }
+        let open = openWindow
+        Task { [state] in await state.run(option.move) { open(id: "log-stream", value: $0) } }
     }
 }

@@ -7,12 +7,10 @@ import SwiftUI
 struct OverviewView: View {
     @Environment(AppState.self) private var state
     @Environment(\.openWindow) private var openWindow
+    @State private var showsAll = false
 
     private var deps: [K8sDeployment] { state.overviewDeployments }
     private var pods: [K8sPod] { state.overviewPods }
-
-    private var depsReadable: Bool { state.overviewLoaded && state.overviewDeploymentsError == nil }
-    private var podsReadable: Bool { state.overviewLoaded && state.overviewPodsError == nil }
 
     private var depsReady: Int { deps.filter { $0.readyReplicas == $0.replicas && $0.replicas > 0 }.count }
     /// Pods that are where they should be: running and not crash-looping, or
@@ -30,6 +28,11 @@ struct OverviewView: View {
               let dash = pod.ownerName.lastIndex(of: "-") else { return nil }
         let depName = String(pod.ownerName[..<dash])
         return deps.first { $0.name == depName && $0.namespace == pod.namespace }
+    }
+
+    /// The pods of one deployment in this list.
+    static func pods(of dep: K8sDeployment, in pods: [K8sPod]) -> [K8sPod] {
+        pods.filter { $0.namespace == dep.namespace && $0.deploymentName == dep.name }
     }
 
     private struct Attention: Identifiable {
@@ -93,19 +96,6 @@ struct OverviewView: View {
         Self.topCPU(pods: pods, readings: state.overviewPodMetrics)
     }
 
-    /// Cluster health as one number: ready deployments and running pods as a
-    /// fraction of everything that should be. The hero ring renders it.
-    ///
-    /// Nil when it cannot be known — before the first read answers, or when
-    /// either list could not be read. An unreadable cluster is not a healthy
-    /// one, and the ring must not say 100% for it.
-    private var healthPercent: Int? {
-        guard state.overviewHealthKnown else { return nil }
-        let total = deps.count + pods.count
-        guard total > 0 else { return 100 }
-        return Int((Double(depsReady + podsRunning) / Double(total) * 100).rounded())
-    }
-
     /// Why health is unknown, in one sentence; nil when it is known.
     private var unknownReason: String? {
         guard !state.overviewHealthKnown else { return nil }
@@ -125,119 +115,59 @@ struct OverviewView: View {
     }
 
     private var verdict: String {
-        guard let healthPercent else {
-            return state.overviewLoaded ? "Health unknown" : "Checking…"
-        }
-        return healthPercent >= 100 ? "All systems running"
-            : (healthPercent >= 70 ? "Mostly healthy" : "Needs attention")
+        guard state.overviewHealthKnown else { return state.overviewLoaded ? "Health unknown" : "Checking…" }
+        let found = needsAttention
+        guard !found.isEmpty else { return "All systems running" }
+        let kinds = Set(found.map(\.type))
+        let word = kinds == [.deployments] ? "deployment" : kinds == [.pods] ? "pod" : "thing"
+        return found.count == 1 ? "1 \(word) needs you" : "\(found.count) \(word)s need you"
     }
 
-    /// Beside the ring: the verdict and the one sentence behind it. The three
-    /// "doorway" tiles that used to sit here only repeated the sidebar and
-    /// pushed the real findings below the fold.
     private var heroVerdict: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 10) {
             Text(verdict)
-                .font(.system(size: 30, weight: .light))
+                .font(.system(size: 32, weight: .light))
                 .foregroundStyle(Theme.text)
-                .lineLimit(2)
-                .minimumScaleFactor(0.6)
-            Text(unknownReason ?? "\(depsReady) of \(deps.count) deployments and \(podsRunning) of \(pods.count) pods are where they should be.")
+                .fixedSize(horizontal: false, vertical: true)
+                .rowPart("verdict")
+            Text(unknownReason ?? "\(podsRunning) of \(pods.count) pods and \(depsReady) of \(deps.filter { $0.replicas > 0 }.count) deployments are where they should be.")
                 .font(.system(size: 13))
                 .foregroundStyle(Theme.text2)
-                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
                 .tip(state.overviewErrorDetail ?? "")
         }
     }
 
+    /// Everything was read, and there is nothing in it.
+    private var nothingRuns: Bool { state.overviewHealthKnown && deps.isEmpty && pods.isEmpty }
+
     var body: some View {
         SteadyScroll {
-            VStack(alignment: .leading, spacing: 24) {
+            VStack(alignment: .leading, spacing: 26) {
                 header
-
-                // Ring and verdict, compact: the answer to "is it OK?" at a
-                // glance, without taking the whole first screen.
-                HStack(spacing: 22) {
-                    HealthRing(percent: healthPercent, numberSize: 28)
-                        .frame(width: 112, height: 112)
-                        .rowPart("ring")
-                    heroVerdict
-                    Spacer(minLength: 0)
-                }
-
-                // What to do about it comes first.
-                section("Needs attention") {
-                    if !state.overviewHealthKnown {
-                        // "Everything is running" is a finding; it can only be
-                        // made from lists that were actually read.
-                        Label(state.overviewLoaded
-                              ? "Unknown — the cluster couldn't be read."
-                              : "Checking…",
-                              systemImage: state.overviewLoaded ? "exclamationmark.triangle" : "hourglass")
-                            .font(.system(size: 12))
-                            .foregroundStyle(state.overviewLoaded ? Theme.warn : Theme.text3)
-                    } else if needsAttention.isEmpty {
-                        Label("Everything is running.", systemImage: "checkmark.circle")
-                            .font(.system(size: 12.5))
-                            .foregroundStyle(Theme.ok)
-                    } else {
-                        VStack(spacing: 6) {
-                            ForEach(needsAttention) { item in
-                                attentionRow(item)
+                if !state.overviewLoaded, pods.isEmpty, deps.isEmpty {
+                    LoadingOverview(sentence: unknownReason ?? "Reading the cluster…")
+                } else if nothingRuns {
+                    emptyCluster
+                } else {
+                    BesideOrBelow {
+                        heroVerdict
+                        if !pods.isEmpty {
+                            LanternsView(pods: pods) { pod in
+                                Task { await state.openResource(.pods, pod.namespace, pod.name) }
+                            } enter: { space in
+                                Task { await state.show(.resource(.pods), in: space) }
                             }
+                        } else {
+                            Color.clear.frame(height: 0)
                         }
                     }
-                }
-
-                // One grid: no card alone in a row, equal heights.
-                StatGrid {
-                    // A list that could not be read shows "—", not "0 / 0".
-                    statLink(help: "Open Deployments") {
-                        Task { await state.selectDestination(.resource(.deployments)) }
-                    } card: {
-                        StatCard(label: "Deployments",
-                                 value: depsReadable ? "\(depsReady)" : "—",
-                                 suffix: depsReadable ? " / \(deps.count) ready" : nil,
-                                 valueColor: depsReadable && depsReady < deps.count ? Theme.warn : nil)
+                    findings
+                    BesideOrBelow(share: 0.58) {
+                        busiest
+                        capacity
                     }
-                    statLink(help: podsRunning < pods.count ? "Show the unhealthy pods" : "Open Pods") {
-                        let onlyUnhealthy = podsReadable && podsRunning < pods.count
-                        Task {
-                            await state.selectDestination(.resource(.pods))
-                            state.podsUnhealthyOnly = onlyUnhealthy
-                        }
-                    } card: {
-                        StatCard(label: "Pods",
-                                 value: podsReadable ? "\(podsRunning)" : "—",
-                                 suffix: podsReadable ? " / \(pods.count) healthy" : nil,
-                                 valueColor: podsReadable && podsRunning < pods.count ? Theme.warn : nil)
-                    }
-                    statLink(help: "Choose a namespace") {
-                        state.namespaceMenuOpen = true
-                    } card: {
-                        StatCard(label: "Namespaces", value: state.namespaceListRefused ? "—" : "\(state.namespaces.count)")
-                    }
-                    StatCard(label: "Kubernetes", value: state.k8sVersion.isEmpty ? "—" : state.k8sVersion, mono: true)
-                    StatCard(label: "Port forwards",
-                             value: "\(PortForwardManager.shared.forwards.filter { $0.context == state.context }.count)")
-                    if state.clusterCPUPercent > 0 {
-                        StatCard(label: "CPU", value: "\(state.clusterCPUPercent)%",
-                                 valueColor: Theme.pressure(state.clusterCPUPercent))
-                    }
-                    if state.clusterMemPercent > 0 {
-                        StatCard(label: "Memory", value: "\(state.clusterMemPercent)%",
-                                 valueColor: Theme.pressure(state.clusterMemPercent))
-                    }
-                }
-
-                if !topCPU.isEmpty {
-                    section("Top CPU") {
-                        VStack(spacing: 2) {
-                            ForEach(topCPU, id: \.pod.id) { entry in
-                                topCPURow(entry.pod, cpu: entry.cpu)
-                            }
-                        }
-                    }
+                    recent
                 }
             }
             .listEdges()
@@ -246,7 +176,138 @@ struct OverviewView: View {
         }
         .navigationTitle("Overview")
         .task { await state.loadOverview() }
+        .task(id: "\(state.context)|\(state.lastUpdated?.timeIntervalSince1970 ?? 0)") { await state.loadRecentEvents() }
+        // When it broke is in the rollouts, read once for each new one.
+        .task(id: broken.map(state.rolloutsKey)) {
+            for dep in broken { await state.loadRolloutsIfNew(of: dep) }
+        }
         .refreshable { await state.loadOverview() }
+    }
+
+    private var emptyCluster: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Nothing runs in \(state.namespaceListRefused ? state.namespaceScopeName : "this cluster") yet")
+                .font(.system(size: 26, weight: .light))
+                .foregroundStyle(Theme.text)
+            Text("The connection works. Pods and deployments show up here as soon as there are some. To start one:")
+                .font(.system(size: 13))
+                .foregroundStyle(Theme.text2)
+                .fixedSize(horizontal: false, vertical: true)
+            CommandBox(command: "kubectl --context \(Kubectl.quoted(state.context)) create deployment hello --image=nginx")
+                .frame(maxWidth: 620)
+        }
+        .padding(.top, 20)
+    }
+
+    /// The rows on screen that a rollout may explain.
+    private var broken: [K8sDeployment] {
+        let ids = Set((showsAll ? needsAttention[...] : needsAttention.prefix(Self.shownFirst)).filter { $0.type == .deployments }.map { "\($0.namespace)/\($0.name)" })
+        return deps.filter { ids.contains($0.id) }
+    }
+
+    private static let shownFirst = 5
+
+    @ViewBuilder
+    private var findings: some View {
+        let found = needsAttention
+        if state.overviewHealthKnown, !found.isEmpty {
+            VStack(alignment: .leading, spacing: 6) {
+                ForEach(showsAll ? found[...] : found.prefix(Self.shownFirst)) { attentionRow($0) }
+                if found.count > Self.shownFirst {
+                    Button(showsAll ? "Show the first \(Self.shownFirst)" : "Show all \(found.count)") { showsAll.toggle() }
+                        .buttonStyle(Theme.SoftPill())
+                        .padding(.top, 4)
+                }
+            }
+        }
+    }
+
+    private var busiest: some View {
+        section("Busiest pods") {
+            if topCPU.isEmpty {
+                Text("No CPU use has been measured. That needs metrics-server in the cluster.")
+                    .font(.system(size: 12))
+                    .foregroundStyle(Theme.text2)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                VStack(spacing: 2) {
+                    ForEach(topCPU, id: \.pod.id) { topCPURow($0.pod, cpu: $0.cpu) }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var capacity: some View {
+        section("Cluster") {
+            if state.clusterCPUPercent > 0 || state.clusterMemPercent > 0 {
+                VStack(alignment: .leading, spacing: 14) {
+                    meter("CPU in use", state.clusterCPUPercent, of: state.clusterCPUTotal, Theme.cpu)
+                    meter("Memory in use", state.clusterMemPercent, of: state.clusterMemTotal, Theme.memory)
+                }
+                .padding(.top, 4)
+            } else {
+                Text("The cluster doesn't say how much is in use.")
+                    .font(.system(size: 12))
+                    .foregroundStyle(Theme.text2)
+            }
+        }
+    }
+
+    private func meter(_ label: String, _ percent: Int, of total: String, _ hue: Color) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(label).foregroundStyle(Theme.text2)
+                Spacer(minLength: 8)
+                Text(verbatim: "\(percent)%").fontWeight(.semibold).foregroundStyle(Theme.pressure(percent))
+                if !total.isEmpty { Text(verbatim: "of \(total)").foregroundStyle(Theme.text3) }
+            }
+            .font(.system(size: 12.5))
+            .monospacedDigit()
+            .lineLimit(1)
+            Capsule().fill(Theme.lineStrong)
+                .frame(height: 5)
+                .overlay(alignment: .leading) {
+                    GeometryReader { geo in
+                        Capsule().fill(hue).frame(width: geo.size.width * CGFloat(min(100, max(0, percent))) / 100)
+                    }
+                }
+        }
+        .accessibilityElement(children: .combine)
+        .rowPart("meter \(label)")
+    }
+
+    @ViewBuilder
+    private var recent: some View {
+        if !state.clusterEvents.isEmpty {
+            section("Just now") {
+                VStack(alignment: .leading, spacing: 2) {
+                    ForEach(state.clusterEvents.prefix(3)) { event in
+                        HStack(spacing: 10) {
+                            Text(verbatim: event.lastSeen.map { formatAge($0) } ?? "—")
+                                .foregroundStyle(Theme.text3)
+                                .monospacedDigit()
+                                .frame(width: 36, alignment: .leading)
+                            Text(verbatim: event.about)
+                                .foregroundStyle(Theme.text)
+                                .truncationMode(.middle)
+                                .frame(maxWidth: 260, alignment: .leading)
+                            Text(verbatim: event.message)
+                                .foregroundStyle(event.type == "Normal" ? Theme.text2 : Theme.warn)
+                                .tip(event.message)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .font(.system(size: 12))
+                        .lineLimit(1)
+                        .frame(height: 24)
+                        .accessibilityElement(children: .combine)
+                    }
+                    Button("All events") { Task { await state.selectDestination(.events) } }
+                        .buttonStyle(Theme.SoftPill())
+                        .padding(.top, 6)
+                }
+            }
+        }
     }
 
     /// Crumb and title on the left; when it was last read and a refresh on the
@@ -281,22 +342,10 @@ struct OverviewView: View {
         }
     }
 
-    /// A stat card that opens the list behind its number.
-    private func statLink(help: String, action: @escaping () -> Void,
-                          @ViewBuilder card: () -> some View) -> some View {
-        Button(action: action) { card().contentShape(Rectangle()) }
-            .buttonStyle(.plain)
-            .tip(help)
-    }
-
     @ViewBuilder
     private func section(_ title: String, @ViewBuilder content: () -> some View) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(title.uppercased())
-                .rowPart("heading \(title)")
-                .font(.system(size: 10, weight: .semibold))
-                .kerning(0.8)
-                .foregroundStyle(Theme.text3)
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title).sectionLabel().rowPart("heading \(title)")
             content()
         }
     }
@@ -305,7 +354,8 @@ struct OverviewView: View {
     /// explains it, right on the row. Clicking the row opens it.
     private func attentionRow(_ item: Attention) -> some View {
         // Two lines at every width; only the names are shortened.
-        HStack(spacing: 9) {
+        let dep = item.type == .deployments ? deps.first { $0.name == item.name && $0.namespace == item.namespace } : nil
+        return HStack(spacing: 9) {
             Button {
                 jump(to: item)
             } label: {
@@ -336,6 +386,14 @@ struct OverviewView: View {
                                 .truncationMode(.middle)
                                 .rowPart("attention namespace \(item.id)")
                                 .tip(item.namespace)
+                            if let since = dep.flatMap({ state.since($0) }) {
+                                Text(verbatim: since)
+                                    .font(.system(size: 11))
+                                    .foregroundStyle(Theme.text2)
+                                    .lineLimit(1)
+                                    .layoutPriority(-1)
+                                    .tip(since)
+                            }
                         }
                         .frame(height: 14)
                     }
@@ -346,31 +404,31 @@ struct OverviewView: View {
             .buttonStyle(.plain)
             .accessibilityLabel("\(item.name) in \(item.namespace): \(item.why). Open.")
 
-            Button("Live Tail") { openLogs(for: item) }
+            Button("Live tail") { openLogs(for: item) }
                 .buttonStyle(Theme.SoftPill())
                 .fixedSize()
                 .rowPart("attention tail \(item.id)")
                 .tip("Open live logs for \(item.name)")
-            if item.type == .deployments,
-               let dep = deps.first(where: { $0.name == item.name && $0.namespace == item.namespace }) {
-                Button("Restart") {
-                    state.confirm(
-                        title: "Restart \(dep.name)?",
-                        message: "In \(dep.namespace). A rolling restart replaces every pod in this deployment, one batch at a time.",
-                        confirmLabel: "Restart",
-                        destructive: false
-                    ) { await state.restartDeployment(dep) }
+            if let dep {
+                Group {
+                    if let before = state.rollouts[dep.id]?.dropFirst().first, state.since(dep) != nil {
+                        Button("Roll back…") { state.requestRollBack(dep, to: before) }
+                            .tip("Go back to \(before.tag ?? "revision \(before.revision)"), which ran before this one")
+                    } else {
+                        Button("Restart…") { state.requestRestart(dep) }
+                            .tip("Rolling restart: replaces every pod, one batch at a time")
+                    }
                 }
                 .buttonStyle(Theme.SoftPill())
                 .fixedSize()
+                .disabled(state.clusterUnreachable)
                 .rowPart("attention restart \(item.id)")
-                .tip("Rolling restart: replaces every pod, one batch at a time")
             }
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 7)
-        .background(Theme.soft(Theme.bad), in: RoundedRectangle(cornerRadius: 8))
-        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.bad.opacity(0.5), lineWidth: 1))
+        .background(Theme.soft(Theme.bad), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Theme.bad.opacity(0.35), lineWidth: 1))
     }
 
     /// A deployment's logs are its pods' logs, streamed together.
@@ -430,105 +488,7 @@ struct OverviewView: View {
         .accessibilityLabel("\(pod.name) in \(pod.namespace), \(pod.phase), CPU \(PodMetrics.cpuText(cpu)). Open.")
     }
 
-    /// Jumping scopes into the item's namespace first, so the destination list
-    /// and detail are always unambiguous — same rule as All Namespaces rows.
     private func jump(to item: Attention) {
-        Task {
-            await state.enterNamespace(item.namespace)
-            await state.selectResourceType(item.type)
-            switch item.type {
-            case .deployments:
-                state.selectedDeployment = state.deployments.first { $0.name == item.name }
-            case .pods:
-                state.selectedPod = state.pods.first { $0.name == item.name }
-            default: break
-            }
-        }
+        Task { await state.openResource(item.type, item.namespace, item.name) }
     }
 }
-
-/// The hero health ring: a trimmed arc with a soft glow, counting up on
-/// appear (numeric content transition). Green while healthy, amber when
-/// anything needs attention — the color answers before the number does.
-struct HealthRing: View {
-    /// Nil draws the bare track with "—": health that could not be measured.
-    let percent: Int?
-    /// The number's point size; the Overview's compact ring uses a smaller one.
-    var numberSize: CGFloat = 44
-    /// The ring counts up once on appear; after that it tracks `percent`
-    /// directly. Mirroring the value into @State went stale whenever
-    /// ViewThatFits swapped hero layouts — the ring kept saying 100%.
-    @State private var appeared = false
-    /// The sheen's angle. It turns once when the ring appears. It used to turn
-    /// forever, and redrawing the blurred ring every frame kept the app at
-    /// about a third of a CPU core while the Overview sat idle.
-    @State private var sheen = false
-    @Environment(\.colorScheme) private var scheme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    private var shown: Int { appeared ? (percent ?? 0) : 0 }
-
-    /// The prototype's tiers: green at 100, amber from 70, red below.
-    private var tierColors: [Color] {
-        let percent = percent ?? 0
-        if percent >= 100 { return [Color(hex: 0x2FC392), Color(hex: 0x63F0C8)] }
-        if percent >= 70 { return [Color(hex: 0xE5A93D), Color(hex: 0xF5C468)] }
-        return [Color(hex: 0xE5564F), Color(hex: 0xF58F8A)]
-    }
-
-    /// Track, arc and highlight run on one line, inside the frame.
-    private static let band: CGFloat = 13
-
-    var body: some View {
-        ZStack {
-            Circle()
-                .inset(by: Self.band / 2)
-                .stroke(Color.white.opacity(scheme == .dark ? 0.10 : 0.35), lineWidth: Self.band)
-            Circle()
-                .inset(by: Self.band / 2)
-                .trim(from: 0, to: CGFloat(shown) / 100)
-                .stroke(
-                    AngularGradient(colors: tierColors, center: .center),
-                    style: StrokeStyle(lineWidth: Self.band, lineCap: .round))
-                .rotationEffect(.degrees(-90))
-                .shadow(color: tierColors[0].opacity(0.55), radius: 12)
-            // The prototype's slow highlight travelling around the band: a
-            // narrow white wedge in a conic gradient, turning once every 5.5s.
-            Circle()
-                .strokeBorder(
-                    AngularGradient(
-                        stops: [
-                            .init(color: .clear, location: 0),
-                            .init(color: .clear, location: 0.78),
-                            .init(color: .white.opacity(scheme == .dark ? 0.20 : 0.34), location: 0.88),
-                            .init(color: .clear, location: 0.96),
-                            .init(color: .clear, location: 1),
-                        ],
-                        center: .center),
-                    lineWidth: Self.band)
-                .rotationEffect(.degrees(sheen ? 360 : 0))
-                .allowsHitTesting(false)
-            VStack(spacing: 2) {
-                Text(percent == nil ? "—" : "\(shown)%")
-                    .font(.system(size: numberSize, weight: .light))
-                    .monospacedDigit()
-                    .foregroundStyle(Theme.text)
-                    .contentTransition(.numericText(value: Double(shown)))
-                Text(percent == nil ? "unknown" : "healthy")
-                    .font(.system(size: 12))
-                    .foregroundStyle(Theme.text3)
-            }
-        }
-        .onAppear {
-            withAnimation(.easeOut(duration: 0.9)) { appeared = true }
-            guard !reduceMotion else { return }
-            withAnimation(.easeInOut(duration: 2.4 * Motion.scale)) {
-                sheen = true
-            }
-        }
-        .animation(Theme.easeOut, value: percent)
-        .accessibilityLabel(percent.map { "Cluster health \($0) percent" } ?? "Cluster health unknown")
-    }
-}
-
-

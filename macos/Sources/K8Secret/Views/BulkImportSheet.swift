@@ -55,8 +55,8 @@ struct BulkImportSheet: View {
             // Input
             VStack(alignment: .leading, spacing: 4) {
                 HStack {
-                    Text("PASTE DATA")
-                        .font(.system(size: 11, weight: .bold))
+                    Text("Paste data")
+                        .font(.system(size: 11.5, weight: .medium))
                         .foregroundStyle(Theme.text2)
                     Spacer()
                     if !input.isEmpty {

@@ -14,17 +14,7 @@ struct DeploymentsListView: View {
                     Text("Choose a namespace to view its deployments.")
                 }
             } else if state.loadingDeployments && state.deployments.isEmpty {
-                // Only take over the view when there is nothing to show yet.
-                // Refreshing content that is already on screen stays in place; the
-                // spinner used to replace the list on every refresh, losing scroll
-                // position and flashing the rows.
-                VStack(spacing: 12) {
-                    ProgressView()
-                    Text("Loading deployments...")
-                        .foregroundStyle(Theme.text2)
-                        .font(.system(size: 12))
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                LoadingList(what: "deployments")
             } else {
                 deploymentsList
             }
@@ -56,15 +46,11 @@ struct DeploymentsListView: View {
             subtitle: state.listSubtitle(for: .deployments),
             changeScope: { state.namespaceMenuOpen = true })
         FilterField(prompt: "Filter deployments…", text: $state.deploymentSearch)
-        List(state.filteredDeployments) { dep in
-            DeploymentRow(deployment: dep, showNamespace: state.allNamespaces)
-                .favouriteRow(.deployment, namespace: dep.namespace, name: dep.name)
-                .vnextRow(isSelected: state.selectedDeployment?.id == dep.id)
-                .onTapGesture { state.selectedDeployment = dep }
-                .resourceListRow()
+        AttentionToggle(count: state.deployments.count(where: state.needsAttention), isOn: $state.deploymentsBrokenOnly)
+        ResourceRows(items: state.filteredDeployments, selection: $state.selectedDeployment, star: .deployment,
+                     namespace: \.namespace, name: \.name) { dep, showsNamespace in
+            DeploymentRow(deployment: dep, showNamespace: showsNamespace)
         }
-        .id(state.listIdentity(isEmpty: state.filteredDeployments.isEmpty))
-        .vnextKeyboardSelection(items: state.filteredDeployments, selection: $state.selectedDeployment)
         .overlay {
             if let reason = state.listFailure(for: .deployments) {
                 UnreadableListPane(type: .deployments, reason: reason)
@@ -77,6 +63,8 @@ struct DeploymentsListView: View {
                            message: state.allNamespaces
                                ? "Nothing in any namespace. Pick a different resource type in the sidebar."
                                : "Nothing here in \(state.selectedNamespace?.name ?? "this namespace"). Pick another namespace from the menu above, or a different resource type in the sidebar.")
+            } else if state.filteredDeployments.isEmpty, state.deploymentsBrokenOnly, state.deploymentSearch.isEmpty {
+                EmptyPane(icon: "checkmark.circle", title: "Every deployment runs", message: "None of them needs a look.")
             } else if state.filteredDeployments.isEmpty {
                 EmptyPane(icon: "magnifyingglass", title: "No matches",
                            message: "No results for “\(state.deploymentSearch)”. The filter matches anywhere in the name.")
@@ -106,7 +94,7 @@ struct DeploymentRow: View {
         let usage = state.aggregateMetrics(of: deployment)
         ListRow(name: deployment.name, age: deployment.age, namespace: showNamespace ? deployment.namespace : nil,
                 columnsWidth: ListMetrics.deployments, spoken: spoken(cpu: usage?.cpu, memory: usage?.mem)) {
-            RowStatus(text: status.text, color: status.color)
+            RowStatus(text: status.text, color: status.color, isWell: status.text == "Running")
             RowNumber(part: "ready", text: "\(deployment.readyReplicas)/\(deployment.replicas)",
                       color: deployment.replicas == 0 ? Theme.text3
                              : (deployment.readyReplicas == deployment.replicas ? Theme.ok : Theme.warn),

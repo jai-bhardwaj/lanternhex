@@ -1,0 +1,163 @@
+import SwiftUI
+import XCTest
+@testable import K8Secret
+
+/// Draws the whole window in the states people meet, with an invented cluster,
+/// into the folder LANTERNHEX_PICTURES. Does nothing without it. CI keeps them.
+@MainActor
+final class PicturesTests: FakeClusterTestCase {
+    private var folder: URL!
+    private var saved: [String: Any?] = [:]
+
+    override func setUpWithError() throws {
+        guard let path = ProcessInfo.processInfo.environment["LANTERNHEX_PICTURES"] else { throw XCTSkip("no folder for pictures") }
+        try super.setUpWithError()
+        folder = URL(fileURLWithPath: path)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        for (key, value) in [(Welcome.firstRunKey, true as Any), (Welcome.seenVersionKey, AppConstants.version), (Welcome.tourVersionKey, AppConstants.version)] {
+            saved[key] = UserDefaults.standard.object(forKey: key)
+            UserDefaults.standard.set(value, forKey: key)
+        }
+        LaunchCeremony.played = true
+    }
+
+    override func tearDownWithError() throws {
+        guard folder != nil else { return }
+        for (key, value) in saved { UserDefaults.standard.set(value, forKey: key) }
+        try super.tearDownWithError()
+    }
+
+    private final class Stage {
+        let state: AppState, window: NSWindow, meter: RowPartMeter
+        init(state: AppState, window: NSWindow, meter: RowPartMeter) { self.state = state; self.window = window; self.meter = meter }
+    }
+
+    private func stage(_ width: CGFloat, _ height: CGFloat, dark: Bool, context: String = "lab", _ state: AppState? = nil) -> Stage {
+        let state = state ?? AppState(initialContext: context), meter = RowPartMeter()
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: width, height: height),
+                              styleMask: [.titled, .closable, .resizable, .miniaturizable, .fullSizeContentView], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.titlebarAppearsTransparent = true
+        window.titleVisibility = .hidden
+        window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+        let host = NSHostingController(rootView: ContentView().environment(state).environment(\.rowPartMeter, meter).tooltipHost()
+            .frame(minWidth: 660, maxWidth: .infinity, minHeight: 400, maxHeight: .infinity))
+        host.sceneBridgingOptions = .all
+        window.contentViewController = host
+        window.setContentSize(NSSize(width: width, height: height))
+        window.makeKeyAndOrderFront(nil)
+        return Stage(state: state, window: window, meter: meter)
+    }
+
+    private func rest(_ seconds: Double = 0.8) async throws { try await Task.sleep(for: .seconds(seconds)) }
+
+    private func draw(_ stage: Stage, _ name: String, after seconds: Double = 0.8) async throws {
+        try await rest(seconds)
+        let view = try XCTUnwrap(stage.window.contentView?.superview)
+        view.layoutSubtreeIfNeeded()
+        let size = view.bounds.size
+        let rep = try XCTUnwrap(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(size.width * 2), pixelsHigh: Int(size.height * 2), bitsPerSample: 8,
+                                                 samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+        rep.size = size
+        view.cacheDisplay(in: view.bounds, to: rep)
+        try XCTUnwrap(rep.representation(using: .png, properties: [:])).write(to: folder.appendingPathComponent(name + ".png"))
+    }
+
+    private func close(_ stage: Stage) {
+        stage.state.windowClosed()
+        stage.window.contentViewController = nil
+        stage.window.close()
+    }
+
+    private func click(_ part: String, _ stage: Stage) throws {
+        let f = try XCTUnwrap(stage.meter.parts[part], "\(part) of \(stage.meter.parts.keys.sorted())").frame
+        let height = try XCTUnwrap(stage.window.contentView).bounds.height
+        let at = NSPoint(x: f.midX, y: height - f.midY)
+        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+            let event = NSEvent.mouseEvent(with: type, location: at, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                           windowNumber: stage.window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)
+            stage.window.sendEvent(try XCTUnwrap(event))
+        }
+    }
+
+    func testTheWindowInEveryState() async throws {
+        let cluster = try fake(DemoShop.answer)
+        try useContexts([("lab", cluster.server, nil), ("shop-production", cluster.server, nil)])
+        for dark in [true, false] {
+            let mode = dark ? "dark" : "light"
+            let s = stage(1320, 860, dark: dark), state = s.state
+            defer { close(s) }
+            try await eventually("the overview", within: 20) { state.overviewHealthKnown }
+            try await draw(s, "01-overview-\(mode)", after: 2.5)
+            await state.show(.resource(.deployments), in: nil)
+            try await draw(s, "02-deployments-\(mode)")
+            await state.openResource(.deployments, "shop", "checkout")
+            try await draw(s, "03-why-\(mode)", after: 1.5)
+            await state.openResource(.deployments, "shop", "checkout", tab: .history)
+            try await draw(s, "04-history-\(mode)")
+            await state.openResource(.secrets, "shop", "checkout-credentials")
+            try await draw(s, "05-secret-\(mode)", after: 1.5)
+            try click("Reveal value DATABASE_URL", s)
+            try click("Reveal value TLS_CHAIN", s)
+            try await draw(s, "06-secret-revealed-\(mode)")
+            state.openPalette()
+            try await draw(s, "07-palette-\(mode)", after: 1.5)
+            state.paletteOpen = false
+            try await rest()
+            state.openPalette(words: "shop checkout")
+            try await draw(s, "08-palette-words-\(mode)", after: 1.5)
+            state.paletteOpen = false
+            try await rest()
+            state.openPalette(links: [.thing(try XCTUnwrap(state.thing(.deployments, "shop", "checkout")))])
+            try await draw(s, "09-palette-actions-\(mode)", after: 1.5)
+            state.paletteOpen = false
+            state.shortcutsOpen = true
+            try await draw(s, "10-shortcuts-\(mode)")
+            state.shortcutsOpen = false
+            await state.show(.resource(.pods), in: nil)
+            await state.openResource(.pods, "payments", DemoShop.longName + "-12f9c-x2k9p")
+            try await draw(s, "11-pod-long-name-\(mode)", after: 1.2)
+        }
+        let small = stage(800, 640, dark: true)
+        defer { close(small) }
+        try await eventually("the overview", within: 20) { small.state.overviewHealthKnown }
+        try await draw(small, "12-overview-small", after: 2)
+        await small.state.show(.resource(.deployments), in: nil)
+        await small.state.openResource(.deployments, "shop", "checkout")
+        try await draw(small, "13-why-small", after: 1.5)
+        small.state.openPalette(words: "shop checkout logs")
+        try await draw(small, "14-palette-small", after: 1.5)
+    }
+
+    func testTheWindowWithoutAnswers() async throws {
+        let empty = try fake(), slow = try fake { method, path in
+            path == "/api/v1/namespaces" || path == "/version" ? FakeCluster.openCluster(method, path) : .silence
+        }
+        let refused = try fake { method, path in
+            path == "/api/v1/namespaces" || path == "/version" ? FakeCluster.openCluster(method, path) : FakeCluster.forbidden
+        }
+        let shop = try fake(DemoShop.answer)
+        try useContexts([("empty", empty.server, nil), ("slow", slow.server, nil), ("refused", refused.server, nil), ("lab", shop.server, nil)])
+        for (name, context) in [("20-empty", "empty"), ("21-loading", "slow"), ("22-no-permission", "refused")] {
+            let s = stage(1320, 860, dark: true, context: context)
+            defer { close(s) }
+            try await eventually("connected", within: 20) { s.state.connectionState == .connected }
+            try await draw(s, name + "-overview", after: 2.5)
+            Task { await s.state.show(.resource(.deployments), in: nil) }
+            try await draw(s, name + "-list", after: 2)
+        }
+        let state = AppState(initialContext: "lab")
+        state.watchTimes = .init(tick: .milliseconds(20), quiet: .milliseconds(100), probe: 0.3, secondLook: .milliseconds(20), firstPause: .seconds(30), lastPause: .seconds(30))
+        let s = stage(1320, 860, dark: true, state)
+        defer { close(s) }
+        state.windowShown()
+        try await eventually("the overview", within: 20) { state.overviewHealthKnown }
+        await state.show(.resource(.deployments), in: nil)
+        await state.openResource(.deployments, "shop", "checkout")
+        try await rest(1.5)
+        shop.freeze()
+        try await eventually("lost", within: 20) { state.clusterUnreachable }
+        try await draw(s, "23-lost-connection")
+        shop.thaw()
+    }
+}

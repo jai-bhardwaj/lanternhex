@@ -154,7 +154,7 @@ final class LimitedRightsTests: FakeClusterTestCase {
         await state.connect()
         XCTAssertEqual(state.overviewDeployments.map(\.name), ["web-shop"])
 
-        await CommandPaletteView.jump(state, ns: "shop", type: .services) {}
+        await state.show(.resource(.services), in: "shop")
         XCTAssertEqual(state.selectedResourceType, .services)
         XCTAssertEqual(state.overviewDeployments.map(\.name), ["web-shop"])
 

@@ -13,18 +13,13 @@ struct IngressesListView: View {
             subtitle: state.listSubtitle(for: .ingresses),
             changeScope: { state.namespaceMenuOpen = true })
         FilterField(prompt: "Filter ingresses…", text: $state.ingressSearch)
-        List(state.filteredIngresses) { ing in
-            IngressRow(ingress: ing, showNamespace: state.allNamespaces)
-                .favouriteRow(.ingress, namespace: ing.namespace, name: ing.name)
-                .vnextRow(isSelected: state.selectedIngress?.id == ing.id)
-                .onTapGesture { state.selectedIngress = ing }
-                .resourceListRow()
+        ResourceRows(items: state.filteredIngresses, selection: $state.selectedIngress, star: .ingress,
+                     namespace: \.namespace, name: \.name) { ing, showsNamespace in
+            IngressRow(ingress: ing, showNamespace: showsNamespace)
         }
-        .id(state.listIdentity(isEmpty: state.filteredIngresses.isEmpty))
-        .vnextKeyboardSelection(items: state.filteredIngresses, selection: $state.selectedIngress)
         .overlay {
             if state.isInitialLoad {
-                ProgressView()
+                LoadingList(what: "ingresses").background(Theme.panel)
             } else if let reason = state.listFailure(for: .ingresses) {
                 UnreadableListPane(type: .ingresses, reason: reason)
             } else if state.ingresses.isEmpty {
@@ -51,7 +46,7 @@ struct IngressRow: View {
         ListRow(name: ingress.name, age: ingress.age, namespace: showNamespace ? ingress.namespace : nil,
                 columnsWidth: ListMetrics.ingresses,
                 spoken: words.filter { !$0.isEmpty }.joined(separator: ", ")) {
-            RowStatus(text: ingress.tls ? "TLS" : "No TLS", color: ingress.tls ? Theme.ok : Theme.warn)
+            RowStatus(text: ingress.tls ? "TLS" : "No TLS", color: ingress.tls ? Theme.ok : Theme.warn, isWell: ingress.tls)
             RowText(part: "host", text: ingress.primaryHost, cut: .middle, width: nil)
         }
     }
@@ -100,6 +95,8 @@ struct IngressDetailView: View {
                     }
                 }
             }
+            .tabOnRequest(.ingresses, ing.id) { yaml in tab = yaml ? .yaml : .overview }
+            .kubectlLine(.ingresses, ing.namespace, ing.name, tab == .yaml ? .yaml : .overview)
             .navigationTitle(ing.name)
         } else {
             NothingSelected(type: .ingresses)
@@ -109,10 +106,7 @@ struct IngressDetailView: View {
     @ViewBuilder
     private func section(_ title: String, @ViewBuilder content: () -> some View) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(title.uppercased())
-                .font(.system(size: 10, weight: .semibold))
-                .kerning(0.8)
-                .foregroundStyle(Theme.text3)
+            Text(title).sectionLabel()
             content()
         }
     }
@@ -120,12 +114,11 @@ struct IngressDetailView: View {
     private func pathsTable(_ ing: K8sIngress) -> some View {
         VStack(spacing: 0) {
             PathColumns {
-                Text("HOST")
-                Text("PATH")
-                Text("SERVICE")
+                Text("Host")
+                Text("Path")
+                Text("Service")
             }
-            .font(.system(size: 10.5, weight: .semibold))
-            .kerning(0.5)
+            .font(.system(size: 11.5, weight: .medium))
             .foregroundStyle(Theme.text3)
             .padding(.bottom, 6)
             ForEach(Array(ing.rules.enumerated()), id: \.offset) { i, rule in

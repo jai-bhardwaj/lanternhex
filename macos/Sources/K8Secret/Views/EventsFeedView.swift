@@ -90,9 +90,8 @@ struct EventFeedRow: View {
 
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
-                    Text(event.reason.uppercased())
+                    Text(verbatim: event.reason)
                         .font(.system(size: 11, weight: .semibold))
-                        .kerning(0.55)
                         .foregroundStyle(isWarning ? Theme.warn : Theme.text3)
                         .lineLimit(1)
                         .layoutPriority(1)

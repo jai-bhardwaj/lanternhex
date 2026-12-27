@@ -150,10 +150,9 @@ struct EnvExportSheet: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
 
-            Text(covered ? "PREVIEW (values covered here, in full in the copy and the file)" : "PREVIEW")
-                .font(.system(size: 10, weight: .semibold))
-                .kerning(0.8)
-                .foregroundStyle(Theme.text3)
+            Text(covered ? "Preview (values covered here, in full in the copy and the file)" : "Preview")
+                .font(.system(size: 11.5, weight: .medium))
+                .foregroundStyle(Theme.text2)
 
             ScrollView {
                 Text(covered ? EnvExport.coveredPreview(pairs, leftOut: leftOut) : rendered)

@@ -121,10 +121,9 @@ struct StatCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text(label.uppercased())
-                .font(.system(size: 10, weight: .semibold))
-                .kerning(0.8)
-                .foregroundStyle(Theme.text3)
+            Text(label)
+                .font(.system(size: 11.5, weight: .medium))
+                .foregroundStyle(Theme.text2)
                 .lineLimit(1)
                 .minimumScaleFactor(0.85)
             Spacer(minLength: 4)
@@ -296,12 +295,12 @@ struct FilterField: View {
             .listEdges()
             .padding(.bottom, 8)
             .motion(Motion.stateChange, value: focused)
+            .onChange(of: state.filterRequest) { _, _ in focused = true }
             // ⌘F jumps into the list's filter, as in every Mac list app.
             .background {
                 // Off while a panel is over the list, so ⌘F there stays the
                 // panel's own (find in the YAML editor, say).
-                let overlaid = state.showYAMLEditor || state.settingsOpen || state.paletteOpen
-                    || state.confirmAction != nil || state.clusterSwitcherOpen || state.namespaceMenuOpen
+                let overlaid = state.panelOpen
                 Button("Filter") { focused = true }
                     .disabled(overlaid)
                     .keyboardShortcut("f", modifiers: .command)
@@ -422,6 +421,11 @@ struct FavouriteRow: ViewModifier {
 }
 
 extension View {
+    /// The heading of a part of a page: a plain word in sentence case.
+    func sectionLabel() -> some View {
+        font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.text)
+    }
+
     func vnextRow(isSelected: Bool, hoverKey: String? = nil) -> some View {
         modifier(VNextRow(isSelected: isSelected, hoverKey: hoverKey))
     }
@@ -473,8 +477,10 @@ struct EmptyPane: View {
     let icon: String
     let title: String
     let message: String
-    /// Shows "Try Again" under the message.
+    /// Shows "Try again" under the message.
     var retry: (() -> Void)? = nil
+    /// What to ask kubectl next.
+    var command: String? = nil
 
     var body: some View {
         VStack(spacing: 9) {
@@ -488,8 +494,9 @@ struct EmptyPane: View {
                 .foregroundStyle(Theme.text2)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: 340)
+            if let command { CommandBox(command: command).frame(maxWidth: 420) }
             if let retry {
-                Button("Try Again", action: retry)
+                Button("Try again", action: retry)
                     .buttonStyle(Theme.SoftPill())
                     .padding(.top, 4)
             }
@@ -508,10 +515,11 @@ struct UnreadableListPane: View {
     let reason: String
 
     var body: some View {
-        EmptyPane(icon: "exclamationmark.triangle", title: "Couldn't read \(type.rawValue)",
-                  message: "In \(state.namespaceScopeName): \(reason).") {
-            Task { await state.refreshCurrentDestination() }
-        }
+        let refused = reason.contains("403")
+        EmptyPane(icon: refused ? "lock" : "exclamationmark.triangle", title: "Couldn't read \(type.rawValue)",
+                  message: "In \(state.namespaceScopeName): \(reason)." + (refused ? " This asks the cluster what your login may do:" : ""),
+                  retry: { Task { await state.refreshCurrentDestination() } },
+                  command: refused ? Kubectl.canList(type, context: state.context, namespace: state.onlyNamespace) : nil)
     }
 }
 

@@ -98,12 +98,59 @@ struct ListRow<Columns: View>: View {
     var namespace: String? = nil
     var dot: Color? = nil
     let columnsWidth: CGFloat
+    /// For columns so narrow that they stand beside the name.
+    var oneLine = false
     /// The whole row in words, for VoiceOver.
     let spoken: String
     @ViewBuilder var columns: Columns
     @Environment(\.listRowsWidth) private var rowsWidth
 
     var body: some View {
+        if oneLine {
+            nameAndColumns
+        } else {
+            twoLines
+        }
+    }
+
+    private var nameText: some View {
+        Text(verbatim: name)
+            .font(.system(size: 13, weight: .semibold))
+            .foregroundStyle(Theme.text)
+            .lineLimit(1)
+            .truncationMode(.middle)
+            .rowPart("name")
+            .tip(name)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var ageText: some View {
+        Text(verbatim: age)
+            .font(.system(size: 11))
+            .monospacedDigit()
+            .foregroundStyle(Theme.text3)
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+            .rowPart("age")
+            .frame(width: ListMetrics.ageWidth, alignment: .trailing)
+    }
+
+    private var nameAndColumns: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 8) {
+                nameText
+                columns
+                ageText
+            }
+            .frame(height: 18)
+            if let namespace { namespaceText(namespace).frame(height: 14) }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(spoken)
+    }
+
+    @ViewBuilder
+    private var twoLines: some View {
         let beside = ListMetrics.namespaceFitsBeside(columns: columnsWidth, rowsWidth: rowsWidth)
         HStack(alignment: .top, spacing: 0) {
             if let dot {
@@ -115,22 +162,8 @@ struct ListRow<Columns: View>: View {
             }
             VStack(alignment: .leading, spacing: 5) {
                 HStack(spacing: 8) {
-                    Text(verbatim: name)
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(Theme.text)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                        .rowPart("name")
-                        .tip(name)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    Text(verbatim: age)
-                        .font(.system(size: 11))
-                        .monospacedDigit()
-                        .foregroundStyle(Theme.text3)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                        .rowPart("age")
-                        .frame(width: ListMetrics.ageWidth, alignment: .trailing)
+                    nameText
+                    ageText
                 }
                 .frame(height: 18)
                 HStack(spacing: ListMetrics.columnGap) {
@@ -163,22 +196,24 @@ struct ListRow<Columns: View>: View {
     }
 }
 
-/// The status word on its soft background. Its column never grows: a word that
+/// The status word: plain while all is well, on its soft background when not,
+/// so that a list shows what needs a look. Its column never grows: a word that
 /// is too long is cut at the end and shown whole on hover.
 struct RowStatus: View {
     let text: String
     let color: Color
+    var isWell = false
 
     var body: some View {
         Text(verbatim: text)
-            .font(.system(size: 10.5, weight: .semibold))
+            .font(.system(size: isWell ? 11 : 10.5, weight: isWell ? .regular : .semibold))
             .lineLimit(1)
             // "Suspended" is half a point wider than the column.
             .minimumScaleFactor(0.93)
-            .foregroundStyle(color)
-            .padding(.horizontal, 7)
+            .foregroundStyle(isWell ? Theme.text2 : color)
+            .padding(.horizontal, isWell ? 0 : 7)
             .padding(.vertical, 1.5)
-            .background(Theme.soft(color), in: Capsule())
+            .background(isWell ? .clear : Theme.soft(color), in: Capsule())
             .rowPart("status")
             // "Succeeded", "Suspended" and "CrashLoop" are the longest that fit.
             .tip(text.count > 9 ? text : "")
@@ -337,7 +372,7 @@ struct KeyCountRow: View {
 
     var body: some View {
         let count = keys == 1 ? "1 key" : "\(keys) keys"
-        ListRow(name: name, age: age, namespace: namespace, columnsWidth: ListMetrics.keys,
+        ListRow(name: name, age: age, namespace: namespace, columnsWidth: ListMetrics.keys, oneLine: true,
                 spoken: [name, namespace, count, "age \(age)"].compactMap { $0 }.joined(separator: ", ")) {
             RowText(part: "keys", text: count, width: ListMetrics.keys, mayCutFrom: 14)
         }

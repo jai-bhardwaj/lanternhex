@@ -14,17 +14,7 @@ struct PodsListView: View {
                     Text("Choose a namespace to view its pods.")
                 }
             } else if state.loadingPods && state.pods.isEmpty {
-                // Only take over the view when there is nothing to show yet.
-                // Refreshing content that is already on screen stays in place; the
-                // spinner used to replace the list on every refresh, losing scroll
-                // position and flashing the rows.
-                VStack(spacing: 12) {
-                    ProgressView()
-                    Text("Loading pods...")
-                        .foregroundStyle(Theme.text2)
-                        .font(.system(size: 12))
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                LoadingList(what: "pods")
             } else {
                 podsList
             }
@@ -56,27 +46,11 @@ struct PodsListView: View {
             subtitle: state.listSubtitle(for: .pods),
             changeScope: { state.namespaceMenuOpen = true })
         FilterField(prompt: "Filter pods…", text: $state.podSearch)
-        if state.podsUnhealthyOnly {
-            HStack(spacing: 6) {
-                Text("Showing unhealthy pods only")
-                    .font(.system(size: 11.5))
-                    .foregroundStyle(Theme.text2)
-                Spacer()
-                Button("Show all") { state.podsUnhealthyOnly = false }
-                    .buttonStyle(Theme.SoftPill())
-            }
-            .listEdges()
-            .padding(.bottom, 6)
+        AttentionToggle(count: state.pods.count { !$0.isHealthy }, isOn: $state.podsUnhealthyOnly)
+        ResourceRows(items: state.filteredPods, selection: $state.selectedPod,
+                     namespace: \.namespace, name: \.name) { pod, showsNamespace in
+            PodRow(pod: pod, metrics: state.metrics(for: pod), showNamespace: showsNamespace)
         }
-        List(state.filteredPods) { pod in
-            PodRow(pod: pod, metrics: state.metrics(for: pod),
-                   showNamespace: state.allNamespaces)
-                .vnextRow(isSelected: state.selectedPod?.id == pod.id, hoverKey: pod.name)
-                .onTapGesture { state.selectedPod = pod }
-                .resourceListRow()
-        }
-        .id(state.listIdentity(isEmpty: state.filteredPods.isEmpty))
-        .vnextKeyboardSelection(items: state.filteredPods, selection: $state.selectedPod)
         .overlay {
             if let reason = state.listFailure(for: .pods) {
                 UnreadableListPane(type: .pods, reason: reason)
@@ -89,6 +63,8 @@ struct PodsListView: View {
                            message: state.allNamespaces
                                ? "Nothing in any namespace. Pick a different resource type in the sidebar."
                                : "Nothing here in \(state.selectedNamespace?.name ?? "this namespace"). Pick another namespace from the menu above, or a different resource type in the sidebar.")
+            } else if state.filteredPods.isEmpty, state.podsUnhealthyOnly, state.podSearch.isEmpty {
+                EmptyPane(icon: "checkmark.circle", title: "Every pod is healthy", message: "None of them needs a look.")
             } else if state.filteredPods.isEmpty {
                 EmptyPane(icon: "magnifyingglass", title: "No matches",
                            message: "No results for “\(state.podSearch)”. The filter matches anywhere in the name.")
@@ -120,7 +96,7 @@ struct PodRow: View {
         ListRow(name: pod.name, age: pod.age, namespace: showNamespace ? pod.namespace : nil,
                 dot: dotColor, columnsWidth: ListMetrics.pods,
                 spoken: spoken(live, cpuShare: cpuShare, memoryShare: memoryShare)) {
-            RowStatus(text: status, color: statusColor)
+            RowStatus(text: status, color: statusColor, isWell: !pod.isRestartLooping && ["Running", "Succeeded"].contains(pod.phase))
             RowNumber(part: "ready", text: pod.ready, color: readyColor, width: ListMetrics.ready)
             RowNumber(part: "restarts", text: pod.restarts == 0 ? "" : pod.restarts > 999 ? "999+" : String(pod.restarts),
                       icon: "arrow.clockwise", color: pod.restarts > 5 ? Theme.bad : Theme.warn,

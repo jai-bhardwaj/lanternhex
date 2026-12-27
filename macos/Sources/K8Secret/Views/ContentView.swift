@@ -52,6 +52,7 @@ struct ContentView: View {
 
             VStack(spacing: 0) {
             UpdateBannerView(checker: UpdateChecker.shared)
+            if appVisible, state.connectionState == .connected, state.clusterUnreachable { LostConnectionBar() }
 
             ZStack {
                 // Mounted from the first frame, hidden with opacity — never
@@ -146,6 +147,14 @@ struct ContentView: View {
             UpdateSheetView(checker: UpdateChecker.shared)
                 .environment(state)
                 .tooltipHost()
+        }
+        .background(KeyDownMonitor(handle: pressed))
+        // A place counts once the window rests there, so stepping through a
+        // list with the arrow keys leaves one behind and not twenty.
+        .task(id: state.place) {
+            try? await Task.sleep(for: .milliseconds(300))
+            guard !Task.isCancelled else { return }
+            state.settled(at: state.place)
         }
         .background(WindowReader { window in
             hostWindow = window
@@ -415,6 +424,16 @@ struct ContentView: View {
             }
             .animation(Motion.panel, value: state.paletteOpen)
 
+            ZStack {
+                if state.shortcutsOpen {
+                    scrim { state.shortcutsOpen = false }
+                    ShortcutsPanel()
+                        .padding(Theme.panelMargin)
+                        .transition(.scale(scale: 0.96).combined(with: .opacity))
+                }
+            }
+            .animation(Motion.panel, value: state.shortcutsOpen)
+
             // Settings — an in-window glass panel, not an NSSheet: sheets
             // are separate windows, so material glass there would sample
             // the desktop instead of our canvas.
@@ -564,6 +583,14 @@ struct ContentView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    /// A letter while nobody types: a shortcut for what is open.
+    private func pressed(_ event: NSEvent) -> Bool {
+        guard bootDone, !showFirstRun, !showWhatsNew, event.isPlain, !event.isARepeat, event.editor == nil,
+              event.window?.attachedSheet == nil, let key = event.charactersIgnoringModifiers?.lowercased().first else { return false }
+        let open = openWindow
+        return state.pressed(key) { open(id: "log-stream", value: $0) }
     }
 
     /// The dim behind any floating panel: gentle, so the canvas stays alive
@@ -724,6 +751,9 @@ struct ContentView: View {
     @ToolbarContentBuilder
     private var scopeToolbar: some ToolbarContent {
         ToolbarItem(placement: .navigation) {
+            // One item, so that the pills after it keep their numbers (see
+            // ToolbarGeometry).
+            HStack(spacing: 2) {
             Button {
                 state.toggleSidebar()
             } label: {
@@ -738,6 +768,11 @@ struct ContentView: View {
             // stopped working once a narrow window moved it into the toolbar's
             // overflow menu.
             .tip("\(state.sidebarCollapsed ? "Show" : "Hide") sidebar (⌘\\)")
+            if toolbarFit == .full {
+                step("chevron.left", "Back (⌘[)", state.canGoBack) { await state.goBack() }
+                step("chevron.right", "Forward (⌘])", state.canGoForward) { await state.goForward() }
+            }
+            }
             .modifier(LaunchHidden(shown: appVisible))
         }
         // No context pill here: the cluster switcher lives in the status bar
@@ -783,6 +818,20 @@ struct ContentView: View {
             .tip("Settings (⌘,)")
             .modifier(LaunchHidden(shown: appVisible))
         }
+    }
+
+    private func step(_ icon: String, _ hint: String, _ enabled: Bool, _ go: @escaping () async -> Void) -> some View {
+        Button { Task { await go() } } label: {
+            Image(systemName: icon)
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(enabled ? Theme.text2 : Theme.text3.opacity(0.5))
+                .frame(width: 24, height: 24)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!enabled)
+        .tip(hint)
+        .accessibilityLabel(hint)
     }
 
     @ViewBuilder
@@ -944,9 +993,8 @@ struct ClusterScopeButton: View {
                     .frame(maxWidth: fit.clusterName)
                     .fixedSize(horizontal: true, vertical: false)
                 if state.looksLikeProduction {
-                    Text("PRODUCTION")
-                        .font(.system(size: 9, weight: .bold))
-                        .kerning(0.6)
+                    Text("Production")
+                        .font(.system(size: 10, weight: .semibold))
                         .foregroundStyle(.white)
                         .fixedSize()
                         .padding(.horizontal, 6)
@@ -1051,9 +1099,8 @@ struct NamespaceMenuPanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Text("NAMESPACE")
-                    .font(.system(size: 10.5, weight: .semibold))
-                    .kerning(0.8)
+                Text("Namespace")
+                    .font(.system(size: 11.5, weight: .medium))
                     .foregroundStyle(Theme.text3)
                 Spacer()
                 if state.filteredNamespaces.count > 1, !state.namespaceListRefused {
@@ -1343,9 +1390,8 @@ struct ClusterSwitcherPanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Text("CLUSTER")
-                    .font(.system(size: 10.5, weight: .semibold))
-                    .kerning(0.8)
+                Text("Cluster")
+                    .font(.system(size: 11.5, weight: .medium))
                     .foregroundStyle(Theme.text3)
                 Spacer()
                 // With a handful of clusters the count is noise; with thirty
@@ -1402,9 +1448,8 @@ struct ClusterSwitcherPanel: View {
                         VStack(alignment: .leading, spacing: 0) {
                             ForEach(Array(matches.enumerated()), id: \.element) { index, ctx in
                                 if leadCount > 0, index == 0 || index == leadCount {
-                                    Text(index == 0 ? "RECENT" : "ALL CLUSTERS")
-                                        .font(.system(size: 10, weight: .semibold))
-                                        .kerning(0.8)
+                                    Text(index == 0 ? "Recent" : "All clusters")
+                                        .font(.system(size: 11, weight: .medium))
                                         .foregroundStyle(Theme.text3)
                                         .padding(.horizontal, 12)
                                         .padding(.top, index == 0 ? 2 : 8)
@@ -1521,10 +1566,9 @@ struct ClusterSwitcherPanel: View {
                         .foregroundStyle(Theme.text)
                         .wholeClusterName(name)
                     if tint != nil, AppState.looksLikeProduction(name) {
-                        Text("PROD")
+                        Text("Prod")
                             .fixedSize()
-                            .font(.system(size: 8.5, weight: .bold))
-                            .kerning(0.5)
+                            .font(.system(size: 10, weight: .semibold))
                             .foregroundStyle(.white)
                             .padding(.horizontal, 5)
                             .padding(.vertical, 1.5)

@@ -5,6 +5,11 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      filter:
+        description: "Only the tests that match this (swift test --filter). Empty runs everything."
+        required: false
+        default: ""
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -62,13 +67,29 @@ jobs:
           echo "✓ no warnings outside the documented SecKeychain allowlist"
 
       - name: Test
-        run: swift test
+        env:
+          FILTER: ${{ inputs.filter }}
+          LANTERNHEX_PICTURES: ${{ runner.temp }}/pictures
+        run: |
+          if [[ -n "$FILTER" ]]; then swift test --filter "$FILTER"; else swift test; fi
+
+      # What PicturesTests drew of every screen, with an invented cluster.
+      - name: Keep the pictures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pictures
+          path: ${{ runner.temp }}/pictures
+          if-no-files-found: ignore
+          retention-days: 7
 
       - name: Build release binary
+        if: ${{ !inputs.filter }}
         run: swift build -c release
 
   release-integrity:
     name: Release manifest integrity
+    if: ${{ !inputs.filter }}
     runs-on: macos-15
 
     steps:
@@ -108,6 +129,7 @@ jobs:
 
   lint-scripts:
     name: Shell scripts
+    if: ${{ !inputs.filter }}
     runs-on: ubuntu-latest
 
     steps:

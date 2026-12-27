@@ -14,17 +14,7 @@ struct SecretsListView: View {
                     Text("Choose a namespace from the Namespace pill in the toolbar to see its secrets.")
                 }
             } else if state.loadingSecrets && state.secrets.isEmpty {
-                // Only take over the view when there is nothing to show yet.
-                // Refreshing content that is already on screen stays in place; the
-                // spinner used to replace the list on every refresh, losing scroll
-                // position and flashing the rows.
-                VStack(spacing: 12) {
-                    ProgressView()
-                    Text("Loading secrets...")
-                        .foregroundStyle(Theme.text2)
-                        .font(.system(size: 12))
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                LoadingList(what: "secrets")
             } else {
                 secretsList
             }
@@ -56,15 +46,10 @@ struct SecretsListView: View {
             subtitle: state.listSubtitle(for: .secrets),
             changeScope: { state.namespaceMenuOpen = true })
         FilterField(prompt: "Filter secrets…", text: $state.secretSearch)
-        List(state.filteredSecrets) { secret in
-            SecretRow(secret: secret, showNamespace: state.allNamespaces)
-                .favouriteRow(.secret, namespace: secret.namespace, name: secret.name)
-                .vnextRow(isSelected: state.selectedSecret?.id == secret.id)
-                .onTapGesture { state.selectedSecret = secret }
-                .resourceListRow()
+        ResourceRows(items: state.filteredSecrets, selection: $state.selectedSecret, star: .secret,
+                     namespace: \.namespace, name: \.name) { secret, showsNamespace in
+            SecretRow(secret: secret, showNamespace: showsNamespace)
         }
-        .id(state.listIdentity(isEmpty: state.filteredSecrets.isEmpty))
-        .vnextKeyboardSelection(items: state.filteredSecrets, selection: $state.selectedSecret)
         .overlay {
             if let reason = state.listFailure(for: .secrets) {
                 UnreadableListPane(type: .secrets, reason: reason)
@@ -102,15 +87,5 @@ struct SecretRow: View {
     var body: some View {
         KeyCountRow(name: secret.name, namespace: showNamespace ? secret.namespace : nil,
                     keys: secret.keyCount, age: secret.age)
-    }
-
-    private var secretIcon: String {
-        let type = secret.type.lowercased()
-        if type.contains("tls") { return "lock.shield.fill" }
-        if type.contains("dockercfg") || type.contains("docker") { return "shippingbox.fill" }
-        if type.contains("service-account") { return "person.badge.key.fill" }
-        if type.contains("basic-auth") { return "person.fill" }
-        if type.contains("ssh") { return "terminal.fill" }
-        return "key.fill"
     }
 }

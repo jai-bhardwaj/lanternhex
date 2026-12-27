@@ -22,19 +22,13 @@ struct ConfigMapsListView: View {
             }
         }
         FilterField(prompt: "Filter configmaps…", text: $state.configMapSearch)
-        List(state.filteredConfigMaps) { cm in
-            KeyCountRow(name: cm.name, namespace: state.allNamespaces ? cm.namespace : nil,
-                        keys: cm.dataCount, age: cm.age)
-            .favouriteRow(.configmap, namespace: cm.namespace, name: cm.name)
-            .vnextRow(isSelected: state.selectedConfigMap?.id == cm.id)
-            .onTapGesture { state.selectedConfigMap = cm }
-            .resourceListRow()
+        ResourceRows(items: state.filteredConfigMaps, selection: $state.selectedConfigMap, star: .configmap,
+                     namespace: \.namespace, name: \.name) { cm, showsNamespace in
+            KeyCountRow(name: cm.name, namespace: showsNamespace ? cm.namespace : nil, keys: cm.dataCount, age: cm.age)
         }
-        .id(state.listIdentity(isEmpty: state.filteredConfigMaps.isEmpty))
-        .vnextKeyboardSelection(items: state.filteredConfigMaps, selection: $state.selectedConfigMap)
         .overlay {
             if state.isInitialLoad {
-                ProgressView()
+                LoadingList(what: "configmaps").background(Theme.panel)
             } else if let reason = state.listFailure(for: .configmaps) {
                 UnreadableListPane(type: .configmaps, reason: reason)
             } else if state.configMaps.isEmpty {
@@ -147,14 +141,14 @@ struct ConfigMapDetailView: View {
                 if tab == .yaml {
                     ResourceYAMLView(type: .configmaps, namespace: cm.namespace, name: cm.name)
                 } else if state.loadingConfigMapData && state.configMapData.isEmpty {
-                    Spacer(); ProgressView().frame(maxWidth: .infinity); Spacer()
+                    LoadingKeys(what: cm.name)
                 } else if state.configMapData.isEmpty, let error = state.configMapLoadError {
                     ContentUnavailableView {
                         Label("Could not load", systemImage: "exclamationmark.triangle")
                     } description: {
                         Text("\(cm.name) was not read. \(error)")
                     } actions: {
-                        Button("Try Again") { Task { await state.loadConfigMapData() } }
+                        Button("Try again") { Task { await state.loadConfigMapData() } }
                             .buttonStyle(Theme.PrimaryPill())
                     }
                 } else if state.configMapData.isEmpty {
@@ -162,15 +156,19 @@ struct ConfigMapDetailView: View {
                         Label("Empty ConfigMap", systemImage: "slider.horizontal.3")
                     } description: { Text("No keys yet.") }
                 } else {
+                    OldValuesBar(kind: .configmaps, namespace: cm.namespace, name: cm.name)
                     SteadyScroll {
                         LazyVStack(spacing: 1) {
                             ForEach(state.configMapData) { row(cm, $0) }
+                            UsedBySection(kind: .configmaps, namespace: cm.namespace, name: cm.name)
                         }
                         .padding(.horizontal, DetailMetrics.edge)
-                        .padding(.bottom, 12)
+                        .padding(.bottom, DetailMetrics.edge)
                     }
                 }
             }
+            .tabOnRequest(.configmaps, cm.id) { yaml in tab = yaml ? .yaml : .overview }
+            .kubectlLine(.configmaps, cm.namespace, cm.name, tab == .yaml ? .yaml : .overview)
             .navigationTitle(cm.name)
             .sheet(item: $editingKey) { kv in
                 editSheet(cm, kv)

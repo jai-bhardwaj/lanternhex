@@ -28,7 +28,7 @@ struct DeploymentDetailView: View {
         }
     }
 
-    enum DetailTab: String, CaseIterable { case overview = "Overview", events = "Events", yaml = "YAML" }
+    enum DetailTab: String, CaseIterable { case overview = "Overview", history = "History", events = "Events", yaml = "YAML" }
 
     @ViewBuilder
     private func deploymentDetail(_ dep: K8sDeployment) -> some View {
@@ -46,7 +46,7 @@ struct DeploymentDetailView: View {
                 rolloutBanner
                     .padding(.horizontal, 24)
                     .padding(.top, 12)
-            } else if [.updating, .failed, .crashLooping].contains(state.status(of: dep)) {
+            } else if state.status(of: dep) == .updating {
                 passiveRolloutBanner(dep)
                     .padding(.horizontal, 24)
                     .padding(.top, 12)
@@ -62,6 +62,13 @@ struct DeploymentDetailView: View {
             case .overview:
                 SteadyScroll {
                     VStack(alignment: .leading, spacing: 20) {
+                        if state.needsAttention(dep) {
+                            let broken = state.brokenPod(of: dep)
+                            WhyPanel(deployment: dep, pod: broken, readLog: {
+                                guard let broken else { return }
+                                Task { await state.openResource(.pods, broken.namespace, broken.name, tab: .logs) }
+                            }, showHistory: { state.deploymentDetailTab = .history })
+                        }
                         statTiles(dep)
                         scaleSection(dep)
                         specSection(dep)
@@ -70,6 +77,8 @@ struct DeploymentDetailView: View {
                     }
                     .padding(24)
                 }
+            case .history:
+                RolloutHistoryView(deployment: dep)
             case .events:
                 SteadyScroll {
                     VStack(alignment: .leading, spacing: 20) {
@@ -81,12 +90,22 @@ struct DeploymentDetailView: View {
                 ResourceYAMLView(type: .deployments, namespace: dep.namespace, name: dep.name)
             }
         }
+        .kubectlLine(.deployments, dep.namespace, dep.name, commandView)
         .onDisappear {
             state.stopRolloutPolling()
         }
         .navigationTitle(dep.name)
     }
 
+
+    private var commandView: Kubectl.View {
+        switch state.deploymentDetailTab {
+        case .overview: .overview
+        case .history: .history
+        case .events: .events
+        case .yaml: .yaml
+        }
+    }
 
     @ViewBuilder
     private func labelsBlock(_ dep: K8sDeployment) -> some View {
@@ -96,10 +115,7 @@ struct DeploymentDetailView: View {
         }
     }
 
-    @ViewBuilder
-    private var eventsBlock: some View {
-        if !state.events.isEmpty { eventsSection }
-    }
+    private var eventsBlock: some View { eventsSection }
 
     /// A rollout the cluster is doing on its own — same banner, nothing to
     /// dismiss, because the app isn't holding a poll open for it.
@@ -134,20 +150,14 @@ struct DeploymentDetailView: View {
         }
         .buttonStyle(Theme.SoftPill())
         .tip("Refresh (⌘R)")
-        Button("Restart") {
-            state.confirm(
-                title: "Restart \(dep.name)?",
-                message: "In \(dep.namespace). A rolling restart replaces every pod in this deployment, one batch at a time.",
-                confirmLabel: "Restart",
-                destructive: false
-            ) { await state.restartDeployment(dep) }
-        }
+        Button("Restart") { state.requestRestart(dep) }
             .buttonStyle(Theme.SoftPill())
+            .disabled(state.clusterUnreachable)
             .tip("Rolling restart: replaces every pod, one batch at a time")
         if dep.replicas > 0 {
             Button("Stop") { state.requestScale(dep, to: 0) }
                 .buttonStyle(Theme.DangerPill())
-                .disabled(state.scaling)
+                .disabled(state.scaling || state.clusterUnreachable)
                 .tip("Scale to 0 — stops every pod for this deployment")
         }
         liveTailButton(dep)
@@ -156,24 +166,10 @@ struct DeploymentDetailView: View {
     private func liveTailButton(_ dep: K8sDeployment) -> some View {
         Button {
             Task {
-                // Pods are matched by owner (their ReplicaSet), from a fresh
-                // read of this namespace. Matching by name prefix pulled in
-                // other deployments' pods ("api" took "api-gateway-…") and
-                // could read a stale list from another scope.
-                let all = (try? await K8sClient().listPodsAfterConnect(
-                    context: state.context, namespace: dep.namespace)) ?? []
-                let depPods = all.filter { OverviewView.owningDeployment(of: $0, in: [dep]) != nil }
-                guard !depPods.isEmpty else {
-                    state.showToast("No pods found for \(dep.name)", isError: true)
-                    return
-                }
-                openWindow(id: "log-stream", value: LogStreamID(
-                    context: state.context, namespace: dep.namespace,
-                    pod: depPods.map(\.name).joined(separator: ","), container: ""
-                ))
+                if let id = await state.liveTail(of: dep) { openWindow(id: "log-stream", value: id) }
             }
         } label: {
-            Label("Live Tail", systemImage: "play.circle")
+            Label("Live tail", systemImage: "play.circle")
         }
         .buttonStyle(Theme.SoftPill())
         .tip("Stream logs from every pod of \(dep.name) in a new window")
@@ -290,7 +286,7 @@ struct DeploymentDetailView: View {
 
                 Button("Apply") { commitReplicaInput(dep) }
                     .buttonStyle(Theme.PrimaryPill())
-                    .disabled(state.scaling || displayedReplicas(dep) == dep.replicas)
+                    .disabled(state.scaling || state.clusterUnreachable || displayedReplicas(dep) == dep.replicas)
                     // No window-wide Return here: it fired Apply from any
                     // other field (a list filter, a search) and from under
                     // open panels. Return in the replica field still applies.
@@ -373,17 +369,14 @@ struct DeploymentDetailView: View {
     /// pills — a failing condition speaks its message on a line below.
     private func specSection(_ dep: K8sDeployment) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text("SPEC")
-                .font(.system(size: 10, weight: .semibold))
-                .kerning(0.8)
-                .foregroundStyle(Theme.text3)
+            Text("Spec").sectionLabel()
                 .padding(.bottom, 4)
             ForEach(Array(dep.images.enumerated()), id: \.offset) { i, image in
                 KVDetailRow(label: i == 0 ? "Image" : "", value: image, whole: true)
             }
             KVDetailRow(label: "Strategy", value: dep.strategy.isEmpty ? "—" : dep.strategy)
             KVDetailRow(label: "Selector",
-                        value: dep.labels["app"].map { "app=\($0)" } ?? "—")
+                        value: dep.selector.isEmpty ? "—" : dep.selector.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: ","))
             KVDetailRow(label: "Requests / Limits", value: state.requestsSummary(of: dep) ?? "—", whole: true)
             if !dep.conditions.isEmpty {
                 HStack(alignment: .firstTextBaseline, spacing: 12) {
@@ -421,19 +414,15 @@ struct DeploymentDetailView: View {
         let pods = state.pods(of: dep)
         if !pods.isEmpty {
             VStack(alignment: .leading, spacing: 2) {
-                Text("PODS")
-                    .font(.system(size: 10, weight: .semibold))
-                    .kerning(0.8)
-                    .foregroundStyle(Theme.text3)
+                Text("Pods").sectionLabel()
                     .padding(.bottom, 4)
                 HStack(spacing: 12) {
-                    Text("NAME").frame(maxWidth: .infinity, alignment: .leading)
-                    Text("READY").rowPart("pods READY").frame(width: 54, alignment: .leading)
-                    Text("RESTARTS").rowPart("pods RESTARTS").frame(width: 72, alignment: .leading)
+                    Text("Name").frame(maxWidth: .infinity, alignment: .leading)
+                    Text("Ready").rowPart("pods READY").frame(width: 54, alignment: .leading)
+                    Text("Restarts").rowPart("pods RESTARTS").frame(width: 72, alignment: .leading)
                     Color.clear.frame(width: Self.openWidth, height: 1)
                 }
-                .font(.system(size: 10.5, weight: .semibold))
-                .kerning(0.5)
+                .font(.system(size: 11.5, weight: .medium))
                 .foregroundStyle(Theme.text3)
                 ForEach(pods) { pod in
                     HStack(spacing: 12) {
@@ -453,11 +442,7 @@ struct DeploymentDetailView: View {
                             .rowPart("pods restarts \(pod.name)")
                             .frame(width: 72, alignment: .leading)
                         Button("Open") {
-                            Task {
-                                await state.selectDestination(.resource(.pods))
-                                state.selectedPod = pod
-                                await state.selectPod(pod)
-                            }
+                            Task { await state.openResource(.pods, pod.namespace, pod.name) }
                         }
                         .buttonStyle(Theme.SoftPill())
                         .fixedSize()
@@ -487,8 +472,7 @@ struct DeploymentDetailView: View {
 
 func labelsSection(_ labels: [String: String]) -> some View {
     VStack(alignment: .leading, spacing: 8) {
-        Label("Labels", systemImage: "tag")
-            .font(.system(size: 13, weight: .semibold, design: .monospaced))
+        Text("Labels").sectionLabel()
 
         FlowLayout(spacing: 6) {
             ForEach(labels.sorted(by: { $0.key < $1.key }), id: \.key) { key, value in
@@ -524,9 +508,13 @@ struct EventsSectionView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Label("Events (\(state.events.count))", systemImage: "list.bullet.rectangle")
-                .font(.system(size: 13, weight: .semibold, design: .monospaced))
+            Text("Events").sectionLabel()
 
+            if state.events.isEmpty {
+                Text(verbatim: state.eventsNote)
+                    .font(.system(size: 12))
+                    .foregroundStyle(Theme.text2)
+            }
             ForEach(state.events) { event in
                 eventRow(event)
             }

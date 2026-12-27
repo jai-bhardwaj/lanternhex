@@ -24,20 +24,14 @@ struct SecretDetailView: View {
                     Color.clear
                 }
             } else if state.loadingData || (!state.secretIsLoaded && state.secretLoadError == nil) {
-                VStack(spacing: 12) {
-                    ProgressView()
-                    Text("Loading secret data...")
-                        .foregroundStyle(Theme.text2)
-                        .font(.system(size: 12))
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                LoadingKeys(what: state.selectedSecret?.name ?? "the secret")
             } else if let error = state.secretLoadError {
                 ContentUnavailableView {
                     Label("Could not load", systemImage: "exclamationmark.triangle")
                 } description: {
                     Text("\(state.selectedSecret?.name ?? "This secret") was not read. \(error)")
                 } actions: {
-                    Button("Try Again") {
+                    Button("Try again") {
                         Task { await state.unlockSecrets() }
                     }
                     .buttonStyle(Theme.PrimaryPill())
@@ -115,6 +109,16 @@ struct SecretDetailView: View {
                 ResourceYAMLView(type: .secrets, namespace: secret.namespace, name: secret.name,
                                  onEdit: { state.showYAMLEditor = true })
             } else {
+            if state.secretConflicts {
+                NoticeBar(icon: "arrow.triangle.branch", color: Theme.warn,
+                          text: "Someone else changed this secret after you opened it, so nothing of yours was applied.") {
+                    Button("Load the latest and keep mine") { Task { await state.loadLatestKeepingMine() } }
+                        .buttonStyle(Theme.PrimaryPill())
+                }
+            }
+            if let secret = state.selectedSecret {
+                OldValuesBar(kind: .secrets, namespace: secret.namespace, name: secret.name)
+            }
             // Change summary bar
             if state.hasChanges {
                 changeSummaryBar
@@ -143,9 +147,12 @@ struct SecretDetailView: View {
                     ForEach(state.displayedKVs) { kv in
                         KVRow(kv: kv)
                     }
+                    if let secret = state.selectedSecret, !state.displayedKVs.isEmpty, state.kvSearch.isEmpty {
+                        UsedBySection(kind: .secrets, namespace: secret.namespace, name: secret.name)
+                    }
                 }
                 .padding(.horizontal, DetailMetrics.edge)
-                .padding(.bottom, 12)
+                .padding(.bottom, DetailMetrics.edge)
             }
             .overlay {
                 if state.secretData.isEmpty && state.additions.isEmpty {
@@ -160,6 +167,8 @@ struct SecretDetailView: View {
             }
             }
         }
+        .tabOnRequest(.secrets, state.selectedSecret?.id) { yaml in tab = yaml ? .yaml : .overview }
+        .kubectlLine(.secrets, state.selectedSecret?.namespace ?? "", state.selectedSecret?.name ?? "", tab == .yaml ? .yaml : .overview)
         .navigationTitle(state.selectedSecret?.name ?? "")
         .sheet(isPresented: $state.secretExportOpen) {
             EnvExportSheet(
@@ -330,7 +339,7 @@ struct SecretDetailView: View {
         .buttonStyle(Theme.PrimaryPill())
         .controlSize(.small)
         .fixedSize()
-        .disabled(state.saving)
+        .disabled(state.saving || state.secretConflicts || state.clusterUnreachable)
         .motion(Motion.stateChange, value: state.saving)
     }
 
@@ -356,6 +365,9 @@ struct KVRow: View {
     /// Values start hidden. Reveal is per-row and resets whenever the row is
     /// rebuilt (different secret, namespace or context).
     @State private var isRevealed = false
+    /// What is left of `revealDuration`, shown beside the value.
+    @State private var secondsLeft = 0
+    @State private var showsAll = false
 
     /// A revealed value hides itself again after this long, so a value left
     /// open doesn't stay on screen for the next screen share.
@@ -411,15 +423,8 @@ struct KVRow: View {
                     .accessibilityLabel("Binary value, locked: it can't be edited here")
                     .frame(maxWidth: .infinity, alignment: .leading)
                 } else if isRevealed {
-                    Text(kv.value)
-                        .font(.system(size: 12, design: .monospaced))
-                        .foregroundStyle(kv.status == .deleted ? Theme.text3 : Theme.text2)
-                        .strikethrough(kv.status == .deleted)
-                        // Revealed only: two lines, the whole value on hover
-                        // and in the editor.
-                        .resourceName(kv.value)
-                        .textSelection(.enabled)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                    RevealedValue(value: kv.value, isDeleted: kv.status == .deleted, secondsLeft: secondsLeft, showsAll: $showsAll)
+                        .rowPart("revealed \(kv.key)")
                 } else {
                     // Twelve dots, or four where a narrow row has no room for
                     // them: that depends on the window, never on the value.
@@ -446,9 +451,14 @@ struct KVRow: View {
             }
         }
         .task(id: isRevealed) {
+            showsAll = false
             guard isRevealed else { return }
-            try? await Task.sleep(for: Self.revealDuration)
-            if !Task.isCancelled { isRevealed = false }
+            for left in stride(from: Int(Self.revealDuration.components.seconds), to: 0, by: -1) {
+                secondsLeft = left
+                try? await Task.sleep(for: .seconds(1))
+                if Task.isCancelled { return }
+            }
+            isRevealed = false
         }
     }
 
@@ -525,6 +535,57 @@ struct KVRow: View {
     }
 }
 
+/// A secret held up to the light: dark ink on white, so that nobody overlooks
+/// that it is open, with the seconds until it closes by itself.
+struct RevealedValue: View {
+    let value: String
+    var isDeleted = false
+    let secondsLeft: Int
+    @Binding var showsAll: Bool
+    /// Longer than this the value starts out shortened.
+    static let long = 160
+    /// A text field of a megabyte would stop the window; the editor has it all.
+    static let most = 20_000
+    private static let ink = Color(red: 27 / 255, green: 20 / 255, blue: 54 / 255)
+    private static let faint = Color(red: 84 / 255, green: 78 / 255, blue: 112 / 255)
+    private static let light = RadialGradient(colors: [.white, Color(red: 233 / 255, green: 239 / 255, blue: 250 / 255)],
+                                              center: .leading, startRadius: 40, endRadius: 420)
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Text(verbatim: value.isEmpty ? "(empty)" : showsAll ? String(value.prefix(Self.most)) : value)
+                    .font(.system(size: 12, design: .monospaced))
+                    .foregroundStyle(isDeleted ? Self.faint : Self.ink)
+                    .strikethrough(isDeleted)
+                    .lineLimit(showsAll ? nil : 2)
+                    .truncationMode(.middle)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Text(verbatim: "\(secondsLeft) s")
+                    .font(.system(size: 11))
+                    .monospacedDigit()
+                    .foregroundStyle(Self.faint)
+                    .fixedSize()
+                    .tip("Covered again in \(secondsLeft) seconds")
+            }
+            if value.count > Self.long, !showsAll {
+                Button("Show all \(value.count) characters") { showsAll = true }
+                    .buttonStyle(.plain)
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundStyle(Self.ink)
+                    .underline()
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 7)
+        .background(Self.light, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .shadow(color: .white.opacity(0.25), radius: 10)
+        .environment(\.colorScheme, .light)
+    }
+}
+
 /// A key's row: the key has 40 % of it, so the values of all rows start at one
 /// line; the icons take what they need at the right, the value has the rest.
 struct KVColumns: Layout {
@@ -580,7 +641,7 @@ struct EditSheet: View {
             }
 
             VStack(alignment: .leading, spacing: 4) {
-                Text("KEY")
+                Text("Key")
                     .font(.system(size: 11, weight: .bold))
                     .foregroundStyle(Theme.text2)
                 Text(verbatim: key)
@@ -592,7 +653,7 @@ struct EditSheet: View {
 
             VStack(alignment: .leading, spacing: 4) {
                 HStack {
-                    Text("VALUE")
+                    Text("Value")
                         .font(.system(size: 11, weight: .bold))
                         .foregroundStyle(Theme.text2)
                     Spacer()
@@ -673,7 +734,7 @@ struct AddKeySheet: View {
 
             VStack(alignment: .leading, spacing: 4) {
                 HStack {
-                    Text("KEY")
+                    Text("Key")
                         .font(.system(size: 11, weight: .bold))
                         .foregroundStyle(Theme.text2)
                     Spacer()
@@ -696,7 +757,7 @@ struct AddKeySheet: View {
 
             VStack(alignment: .leading, spacing: 4) {
                 HStack {
-                    Text("VALUE")
+                    Text("Value")
                         .font(.system(size: 11, weight: .bold))
                         .foregroundStyle(Theme.text2)
                     Spacer()

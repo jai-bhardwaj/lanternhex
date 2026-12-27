@@ -56,8 +56,26 @@ struct ClusterCommands: Commands {
                 .disabled(state == nil)
             }
             Divider()
+            Button("Back") {
+                guard let state else { return }
+                Task { await state.goBack() }
+            }
+            .keyboardShortcut("[", modifiers: .command)
+            .disabled(state?.canGoBack != true || state?.panelOpen == true)
+            Button("Forward") {
+                guard let state else { return }
+                Task { await state.goForward() }
+            }
+            .keyboardShortcut("]", modifiers: .command)
+            .disabled(state?.canGoForward != true || state?.panelOpen == true)
+            Divider()
             Button("Jump to Resource…") { state?.paletteOpen.toggle() }
                 .keyboardShortcut("k", modifiers: .command)
+                .disabled(state == nil)
+        }
+
+        CommandGroup(after: .help) {
+            Button("Keyboard Shortcuts") { state?.shortcutsOpen = true }
                 .disabled(state == nil)
         }
 

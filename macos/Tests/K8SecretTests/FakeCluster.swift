@@ -7,6 +7,8 @@ import XCTest
 final class FakeCluster: @unchecked Sendable {
     enum Reply {
         case json(Int, [String: Any])
+        /// A log.
+        case text(String)
         /// Never answer; the client has to give up or be cut off.
         case silence
         /// Take the request, then close the connection without a word.
@@ -16,7 +18,7 @@ final class FakeCluster: @unchecked Sendable {
     }
 
     struct Request {
-        let method: String, path: String, authorization: String?, watching: Bool
+        let method: String, path: String, authorization: String?, watching: Bool, body: Data
         let at = Date()
     }
 
@@ -108,11 +110,12 @@ final class FakeCluster: @unchecked Sendable {
                 }
                 let length = Int(header("content-length") ?? "") ?? 0
                 if buffer.distance(from: end.upperBound, to: buffer.endIndex) >= length {
+                    let body = Data(buffer[end.upperBound...].prefix(length))
                     buffer = Data(buffer[end.upperBound...].dropFirst(length))
                     let words = lines[0].split(separator: " ").map(String.init)
                     let path = words[1].components(separatedBy: "?")[0]
                     self.seen.append(Request(method: words[0], path: path, authorization: header("authorization"),
-                                             watching: words[1].contains("watch=true")))
+                                             watching: words[1].contains("watch=true"), body: body))
                     let watching = words[1].contains("watch=true")
                     let answer = { [weak self] in
                         guard let self else { return }
@@ -154,6 +157,10 @@ final class FakeCluster: @unchecked Sendable {
         }
         switch reply {
         case .json(let code, let body): send(code, body)
+        case .text(let text):
+            let data = Data(text.utf8)
+            let head = "HTTP/1.1 200 X\r\nContent-Type: text/plain\r\nContent-Length: \(data.count)\r\n\r\n"
+            connection.send(content: Data(head.utf8) + data, completion: .contentProcessed { _ in })
         case .silence: break
         case .hangUp: connection.cancel()
         case .late(let seconds, let body): queue.asyncAfter(deadline: .now() + seconds) { send(200, body) }

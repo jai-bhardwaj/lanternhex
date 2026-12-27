@@ -98,6 +98,8 @@ struct K8sSecret: Identifiable, Hashable {
     let createdAt: Date
     /// Number of keys, from the list payload — the prototype's Keys column.
     var keyCount: Int = 0
+    /// Their names, never their values, so ⌘K can find a key.
+    var keys: [String] = []
 
     var age: String { formatAge(createdAt) }
 }
@@ -139,6 +141,15 @@ struct K8sDeployment: Identifiable, Hashable {
     let createdAt: Date
     let labels: [String: String]
     let conditions: [DeploymentCondition]
+    /// `spec.selector.matchLabels`; its ReplicaSets carry them too.
+    var selector: [String: String] = [:]
+    /// The secrets and configmaps its pods read, as `References.id`.
+    var reads: Set<String> = []
+    /// Those among them that a pod reads only when it starts.
+    var readsAtStart: Set<String> = []
+    var paused = false
+    /// Goes up with every rollout. 0 when the cluster doesn't say.
+    var revision = 0
 
     var status: DeploymentStatus {
         if availableReplicas == replicas && readyReplicas == replicas && replicas > 0 {
@@ -158,6 +169,11 @@ struct K8sDeployment: Identifiable, Hashable {
     }
 
     var age: String { formatAge(createdAt) }
+
+    /// Since when too few pods are available, by the cluster's own account.
+    var unavailableSince: Date? {
+        conditions.first { $0.type == "Available" && $0.status == "False" }?.lastTransition
+    }
 
     /// Why the deployment controller says this rollout failed, or nil.
     ///
@@ -242,6 +258,10 @@ struct ContainerInfo: Hashable {
     let cpuLimit: String
     let memRequest: String
     let memLimit: String
+    /// How the last run ended, when there was one: its exit code and
+    /// Kubernetes' word for it ("Error", "OOMKilled").
+    var exitCode: Int? = nil
+    var exitReason = ""
 }
 
 struct K8sService: Identifiable, Hashable {
@@ -281,6 +301,7 @@ struct K8sConfigMap: Identifiable, Hashable {
     let namespace: String
     let dataCount: Int
     let createdAt: Date
+    var keys: [String] = []
 
     var age: String { formatAge(createdAt) }
 }
@@ -953,12 +974,6 @@ actor K8sClient {
         return cfg.contexts.map(\.name)
     }
 
-    /// Connect and list pods in one call (convenience for deployment log streaming)
-    func listPodsAfterConnect(context: String, namespace: String) async throws -> [K8sPod] {
-        _ = try await connect(context: context)
-        return try await listPods(namespace: namespace)
-    }
-
     func listNamespaces() async throws -> [K8sNamespace] {
         let items = try await listItems(basePath: "/api/v1/namespaces")
 
@@ -985,9 +1000,9 @@ actor K8sClient {
             let type = item["type"] as? String ?? "Opaque"
             let tsStr = meta["creationTimestamp"] as? String ?? ""
             let created = dateFormatter.date(from: tsStr) ?? fallbackFormatter.date(from: tsStr) ?? Date()
-            let keys = (item["data"] as? [String: Any])?.count ?? 0
+            let keys = (item["data"] as? [String: Any])?.keys.sorted() ?? []
             return K8sSecret(id: "\(ns)/\(name)", name: name, namespace: ns, type: type,
-                             createdAt: created, keyCount: keys)
+                             createdAt: created, keyCount: keys.count, keys: keys)
         }
     }
 
@@ -1137,6 +1152,7 @@ actor K8sClient {
 
         // Extract images from containers
         var images: [String] = []
+        let podTemplate = spec["template"] as? [String: Any] ?? [:]
         if let template = spec["template"] as? [String: Any],
            let tSpec = template["spec"] as? [String: Any],
            let containers = tSpec["containers"] as? [[String: Any]] {
@@ -1170,8 +1186,32 @@ actor K8sClient {
             strategy: strategy,
             createdAt: created,
             labels: labels,
-            conditions: conditions
+            conditions: conditions,
+            selector: (spec["selector"] as? [String: Any])?["matchLabels"] as? [String: String] ?? [:],
+            reads: References.inTemplate(podTemplate),
+            readsAtStart: References.inTemplate(podTemplate, onlyAtStart: true),
+            paused: spec["paused"] as? Bool ?? false,
+            revision: (meta["annotations"] as? [String: String])?["deployment.kubernetes.io/revision"].flatMap(Int.init) ?? 0
         )
+    }
+
+    // MARK: - Rollouts
+
+    /// The rollouts Kubernetes still keeps for a deployment, newest first.
+    func listRollouts(of deployment: K8sDeployment) async throws -> [Rollout] {
+        let labels = deployment.selector.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: ",")
+        let items = try await listItems(
+            basePath: Self.collectionPath("/apis/apps/v1", "replicasets", namespace: deployment.namespace),
+            query: labels.isEmpty ? nil : "labelSelector=\(Self.encodeQuery(labels))")
+        return Rollouts.parse(items, ownedBy: deployment.name)
+    }
+
+    /// Gives the deployment the pod template of an earlier rollout, as
+    /// `kubectl rollout undo` does.
+    func rollBackDeployment(namespace: String, name: String, to rollout: Rollout) async throws {
+        _ = try await request(
+            path: "/apis/apps/v1/namespaces/\(Self.encodePath(namespace))/deployments/\(Self.encodePath(name))",
+            method: "PATCH", body: Rollouts.rollbackPatch(to: rollout), contentType: "application/json-patch+json")
     }
 
     // MARK: - Pods
@@ -1190,7 +1230,7 @@ actor K8sClient {
     }
 
     func getPodLogs(namespace: String, name: String, container: String?, tailLines: Int = 200,
-                    sinceSeconds: Int? = nil) async throws -> String {
+                    sinceSeconds: Int? = nil, previous: Bool = false) async throws -> String {
         var path = "/api/v1/namespaces/\(Self.encodePath(namespace))/pods/\(Self.encodePath(name))/log?tailLines=\(tailLines)"
         if let since = sinceSeconds {
             path += "&sinceSeconds=\(since)"
@@ -1198,6 +1238,8 @@ actor K8sClient {
         if let c = container {
             path += "&container=\(Self.encodeQuery(c))"
         }
+        // What the container wrote before it last stopped.
+        if previous { path += "&previous=true" }
         let data = try await request(path: path)
         return String(data: data, encoding: .utf8) ?? ""
     }
@@ -1278,12 +1320,15 @@ actor K8sClient {
                 }
             }
 
+            // The run that ended last: this one if it has ended, else the one before.
+            let ended = ((cs["state"] as? [String: Any])?["terminated"] ?? (cs["lastState"] as? [String: Any])?["terminated"]) as? [String: Any]
             let res = specResources[cName]
             containers.append(ContainerInfo(
                 name: cName, image: image, ready: ready,
                 restarts: restarts, state: state, stateReason: stateReason,
                 cpuRequest: res?.cpuReq ?? "", cpuLimit: res?.cpuLim ?? "",
-                memRequest: res?.memReq ?? "", memLimit: res?.memLim ?? ""
+                memRequest: res?.memReq ?? "", memLimit: res?.memLim ?? "",
+                exitCode: ended?["exitCode"] as? Int, exitReason: ended?["reason"] as? String ?? ""
             ))
         }
 
@@ -1619,7 +1664,8 @@ actor K8sClient {
             return K8sConfigMap(
                 id: "\(ns)/\(name)", name: name, namespace: ns,
                 dataCount: dataMap.count,
-                createdAt: parseDate(meta["creationTimestamp"] as? String)
+                createdAt: parseDate(meta["creationTimestamp"] as? String),
+                keys: dataMap.keys.sorted()
             )
         }
     }

@@ -18,7 +18,7 @@ final class AppState {
     var namespaceListRefused = false
     /// Counts calls to `connect`, so a slow answer from a cluster the user has
     /// since left cannot name the window after it.
-    private var connectAttempt = 0
+    private(set) var connectAttempt = 0
     /// Such an account usually may not read nodes either; ask once, not every 15 s.
     private var clusterMetricsRefused = false
     var connectionState: ConnectionState = .connecting
@@ -279,6 +279,17 @@ final class AppState {
     var configMapLoadError: String?
     var loadingConfigMapData = false
     var events: [K8sEvent] = []
+    /// What the last answer about events was for, and why it failed.
+    private var eventsAnswer: (kind: String, name: String, namespace: String, failure: String?)?
+
+    /// In place of events: that there are none, why they could not be read, or
+    /// that the answer for the open resource is still out.
+    var eventsNote: String {
+        guard let answer = eventsAnswer,
+              isStillSelected(kind: answer.kind, name: answer.name, namespace: answer.namespace) else { return "Reading events…" }
+        if let failure = answer.failure { return "Couldn't read its events: \(failure)." }
+        return "Nothing in the last hour or so. Kubernetes forgets events after that."
+    }
     var podLogs: String = ""
     var rawYAML: String = ""
 
@@ -501,7 +512,8 @@ final class AppState {
             if clusterUnreachable {
                 var back = await client.hasAnswered(since: since)     // a refresh got through
                 if !back {
-                    guard .now >= nextTry else { continue }
+                    guard tryNow || .now >= nextTry else { continue }
+                    tryNow = false
                     back = (try? await client.probe(fresh: true, timeout: watchTimes.probe)) == .answered
                 }
                 guard !Task.isCancelled, attempt == connectAttempt, clusterUnreachable else { continue }
@@ -561,6 +573,34 @@ final class AppState {
         if selectedDeployment != nil { startDetailPolling() }
         refreshSidebarCounts()
     }
+
+    // Rollouts, who reads what, ⌘K and places. The work is in AppState+Rollouts,
+    // AppState+UsedBy, AppState+Search and AppState+Places.
+    var rollouts: [String: [Rollout]] = [:]
+    var rolloutFailures: [String: String] = [:]
+    /// What each was read for, so that nothing is read twice for the same news.
+    var rolloutKeys: [String: String] = [:]
+    var recentEventsAt: Date?
+    /// The resource whose YAML tab ⌘K asked for.
+    var wantsTab: TabWish?
+    var lastWords: [String: LastWords] = [:]
+    var readers: [String: [K8sDeployment]] = [:]
+    var readerFailures: [String: String] = [:]
+    var changedHere: Set<String> = []
+    var restartedSince: Set<String> = []
+    /// The secret whose changes were refused because it changed in the cluster.
+    var conflictedSecret: String?
+    var elsewhere = SearchLists()
+    /// What ⌘K opens with, when something else than the user's typing asks.
+    var paletteStart: (links: [Chain.Link], words: String)?
+    var shortcutsOpen = false
+    var filterRequest = 0
+    var backPlaces: [Place] = []
+    var forwardPlaces: [Place] = []
+    var currentPlace: Place?
+    var travelling = false
+    /// Asks the cluster again now, instead of at the end of the pause.
+    var tryNow = false
 
     // Loading states
     var loadingSecrets = false
@@ -696,7 +736,7 @@ final class AppState {
         }
     }
 
-    private var productionWarning: String {
+    var productionWarning: String {
         looksLikeProduction ? "\n\nThis context (\(context)) looks like production." : ""
     }
 
@@ -734,15 +774,23 @@ final class AppState {
     }
 
     var filteredDeployments: [K8sDeployment] {
-        let list = deploymentSearch.isEmpty ? deployments : deployments.filter {
+        let shown = deploymentsBrokenOnly ? deployments.filter(needsAttention) : deployments
+        let list = deploymentSearch.isEmpty ? shown : shown.filter {
             $0.name.localizedCaseInsensitiveContains(deploymentSearch) ||
             $0.images.joined(separator: " ").localizedCaseInsensitiveContains(deploymentSearch)
         }
         return favourites.pinned(list, .deployment, namespace: \.namespace, name: \.name)
     }
 
-    /// Set from the Overview's "Pods healthy" card: show only the pods that
-    /// aren't healthy. Cleared on leaving the list, or from its chip.
+    /// "3 need attention" over the Deployments list, switched on.
+    var deploymentsBrokenOnly = false
+
+    func needsAttention(_ dep: K8sDeployment) -> Bool {
+        [.failed, .crashLooping, .degraded].contains(status(of: dep))
+    }
+
+    /// Show only the pods that aren't healthy: from the Overview, or from the
+    /// chip over the list. Cleared on leaving the list.
     var podsUnhealthyOnly = false
 
     var filteredPods: [K8sPod] {
@@ -989,6 +1037,21 @@ final class AppState {
         overviewPodsError = nil
         overviewErrorDetail = nil
         overviewLoaded = false
+        rollouts = [:]
+        rolloutFailures = [:]
+        rolloutKeys = [:]
+        recentEventsAt = nil
+        wantsTab = nil
+        lastWords = [:]
+        readers = [:]
+        readerFailures = [:]
+        changedHere = []
+        restartedSince = []
+        elsewhere = SearchLists()
+        backPlaces = []
+        forwardPlaces = []
+        currentPlace = nil
+        cronJobRuns = []
 
         await connect(toContext: newContext)
     }
@@ -1049,7 +1112,7 @@ final class AppState {
     }
 
     /// The one namespace cluster-wide screens must keep to, or nil for all.
-    private var onlyNamespace: String? {
+    var onlyNamespace: String? {
         namespaceListRefused ? selectedNamespace?.name : nil
     }
 
@@ -1090,7 +1153,7 @@ final class AppState {
     }
 
     /// Refresh the rail's counts alongside the list, whenever the scope moves.
-    private func refreshSidebarCounts() {
+    func refreshSidebarCounts() {
         Task { await loadSidebarCounts() }
     }
 
@@ -1115,6 +1178,12 @@ final class AppState {
     /// Overview, Events and the menu's counts normally span the cluster, so a
     /// namespace change leaves them alone. With one namespace they follow it.
     private func reloadSingleNamespaceScreens() async {
+        dropSingleNamespaceScreens()
+        if selectedDestination == .overview { await loadOverview() }
+        if selectedDestination == .events { await loadClusterEvents() }
+    }
+
+    func dropSingleNamespaceScreens() {
         overviewDeployments = []
         overviewPods = []
         overviewPodMetrics = [:]
@@ -1126,8 +1195,6 @@ final class AppState {
         clusterEventsError = nil
         namespacePodCounts = [:]
         namespaceCountsAt = nil
-        if selectedDestination == .overview { await loadOverview() }
-        if selectedDestination == .events { await loadClusterEvents() }
     }
 
     private func clearSelections() {
@@ -1153,6 +1220,7 @@ final class AppState {
         deploymentSearch = ""
         podSearch = ""
         podsUnhealthyOnly = false
+        deploymentsBrokenOnly = false
         serviceSearch = ""
         kvSearch = ""
         podLogs = ""
@@ -1494,6 +1562,7 @@ final class AppState {
             try await client.patchConfigMapKey(namespace: namespace, name: name, key: key, value: value,
                                                resourceVersion: version)
             showToast("\(key) saved")
+            changed(.configmaps, namespace, name)
             await loadConfigMapData()
             await refreshCurrentResource()
             return true
@@ -1531,6 +1600,7 @@ final class AppState {
             try await client.deleteConfigMapKey(namespace: namespace, name: name, key: key,
                                                 resourceVersion: version)
             showToast("\(key) deleted")
+            changed(.configmaps, namespace, name)
             await loadConfigMapData()
             await refreshCurrentResource()
         } catch {
@@ -1745,6 +1815,18 @@ final class AppState {
         namespaceCountsAt = Date()
     }
 
+    /// The Overview's last few events. A large cluster has thousands, and the
+    /// Overview reads itself every ten seconds, so these at most once a minute.
+    func loadRecentEvents() async {
+        guard connectionState == .connected, !clusterUnreachable,
+              recentEventsAt.map({ Date().timeIntervalSince($0) > 60 }) ?? true else { return }
+        recentEventsAt = Date()
+        let only = onlyNamespace, attempt = connectAttempt
+        guard let read = try? await client.getEvents(namespace: only, fieldSelector: nil),
+              attempt == connectAttempt, only == onlyNamespace else { return }
+        setIfChanged(\.clusterEvents, read.sorted { ($0.lastSeen ?? .distantPast) > ($1.lastSeen ?? .distantPast) })
+    }
+
     func loadClusterEvents() async {
         guard connectionState != .connecting else { return }   // `connect` reads it when it can
         let only = onlyNamespace, attempt = connectAttempt
@@ -1847,6 +1929,7 @@ final class AppState {
             let key = secretKey(secret)
             loadedSecretKey = key
             if staleSecret == key { staleSecret = nil }
+            if conflictedSecret == key { conflictedSecret = nil }
             if !hasChanges, let parked = parkedSecretEdits.removeValue(forKey: key) {
                 modifications = parked.modifications
                 deletions = parked.deletions
@@ -2407,6 +2490,7 @@ final class AppState {
         do {
             try await client.restartDeployment(namespace: dep.namespace, name: dep.name)
             showToast("Rolling restart initiated for \(dep.name)")
+            startsAnew(dep)
             startRolloutPolling(deploymentId: dep.id)
         } catch {
             reportFailedWrite("Restart failed", error)
@@ -2777,7 +2861,9 @@ final class AppState {
             // the view — the events list visibly reshuffled and lost scroll
             // position twelve times a minute for no reason.
             if fetched != events { events = fetched }
+            eventsAnswer = (kind, name, ns, nil)
         } catch {
+            if isStillSelected(kind: kind, name: name, namespace: ns) { eventsAnswer = (kind, name, ns, Self.shortReason(error)) }
             // A failed refresh should not erase events that are already on screen;
             // only clear when there was nothing to preserve.
             if events.isEmpty { events = [] }
@@ -2896,6 +2982,9 @@ final class AppState {
             .filter { !$0.isEmpty }.joined(separator: " and ")
 
         var message = "This will \(summary) in \(secret.name) in \(secret.namespace)."
+        for (what, keys) in [("New", additions.keys.sorted()), ("Changed", modifications.keys.sorted())] where !keys.isEmpty {
+            message += "\n\n\(what): \(Self.names(keys))."
+        }
         if !deletions.isEmpty {
             message += "\n\nDeleted keys can't be recovered: \(deletions.sorted().joined(separator: ", "))."
         }
@@ -2908,6 +2997,11 @@ final class AppState {
         ) { [weak self] in
             await self?.saveChanges()
         }
+    }
+
+    /// Up to eight names, then how many more there are.
+    static func names(_ keys: [String]) -> String {
+        keys.prefix(8).joined(separator: ", ") + (keys.count > 8 ? " and \(keys.count - 8) more" : "")
     }
 
     func saveChanges() async {
@@ -2939,6 +3033,7 @@ final class AppState {
                 resourceVersion: secretResourceVersion
             )
             showToast("Applied \(count) change\(count == 1 ? "" : "s") successfully")
+            changed(.secrets, ns, secret.name)
             clearChanges()
             await loadSecretData()
         } catch {
@@ -2947,6 +3042,7 @@ final class AppState {
             if case K8sError.requestFailed(409, _) = error {
                 let mine = unanswered.contains(secretKey(secret)) ? Self.perhapsMine : ""
                 staleSecret = secretKey(secret)
+                conflictedSecret = secretKey(secret)
                 showToast(
                     "\(secret.name) changed in the cluster since you opened it\(mine). Reload to see the current values, then re-apply.",
                     isError: true
@@ -2995,7 +3091,7 @@ final class AppState {
     private func configMapKey(_ namespace: String, _ name: String) -> String { "\(context)|configmap|\(namespace)|\(name)" }
 
     /// Never says "failed" of a write that may have arrived.
-    private func reportFailedWrite(_ what: String, _ error: Error, to target: String? = nil, kept: String? = nil) {
+    func reportFailedWrite(_ what: String, _ error: Error, to target: String? = nil, kept: String? = nil) {
         var text = error.localizedDescription
         switch error {
         case K8sError.writeUnanswered:

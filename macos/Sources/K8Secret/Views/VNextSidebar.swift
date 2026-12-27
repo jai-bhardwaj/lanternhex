@@ -367,9 +367,8 @@ struct VNextSidebar: View {
                 VStack(alignment: collapsed ? .center : .leading, spacing: collapsed ? 8 : 2) {
                     ForEach(NavGroup.all) { group in
                         if let label = group.label, !collapsed {
-                            Text(label.uppercased())
-                                .font(.system(size: 10.5, weight: .semibold))
-                                .kerning(1.05)
+                            Text(label)
+                                .font(.system(size: 11.5, weight: .medium))
                                 .foregroundStyle(Theme.text3)
                                 .rowPart("heading \(label)")
                                 .padding(.horizontal, 12)
@@ -425,9 +424,8 @@ struct VNextSidebar: View {
                 VStack(alignment: .leading, spacing: 2) {
                     ForEach(NavGroup.all) { group in
                         if let label = group.label {
-                            Text(label.uppercased())
-                                .font(.system(size: 10.5, weight: .semibold))
-                                .kerning(1.05)
+                            Text(label)
+                                .font(.system(size: 11.5, weight: .medium))
                                 .foregroundStyle(Theme.text3)
                                 .rowPart("heading \(label)")
                                 .padding(.horizontal, 12)
@@ -695,9 +693,8 @@ struct PortForwardsFooter: View {
     var body: some View {
         let mine = PortForwardManager.shared.forwards.filter { $0.context == state.context }
         VStack(alignment: .leading, spacing: 0) {
-            Text("PORT FORWARDS")
-                .font(.system(size: 10.5, weight: .semibold))
-                .kerning(1.05)
+            Text("Port forwards")
+                .font(.system(size: 11.5, weight: .medium))
                 .foregroundStyle(Theme.text3)
                 .rowPart("heading forwards")
                 .padding(.horizontal, 8)

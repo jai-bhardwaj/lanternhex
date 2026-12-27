@@ -95,10 +95,11 @@ final class OverviewAndEventsTests: FakeClusterTestCase {
                     XCTAssertGreaterThanOrEqual(r.frame.minX, left - 0.6, "\(place): \(part)")
                     XCTAssertLessThanOrEqual(r.frame.maxX, right + 0.6, "\(place): \(part)")
                 }
-                for part in ["title", "subtitle", "ring", "heading Needs attention", "heading Top CPU", "cpu dot"] {
+                for part in ["title", "subtitle", "verdict", "heading Busiest pods", "cpu dot"] {
                     XCTAssertFalse(frames(part).isEmpty, "\(place): no \(part)")
                     for f in frames(part) { XCTAssertEqual(f.minX, left, accuracy: 0.6, "\(place): \(part)") }
                 }
+                for f in frames("attention dot") { XCTAssertEqual(f.minX, left + 12, accuracy: 0.6, "\(place): attention dot") }
                 whole(parts, ["title", "updated", "refresh", "attention reason", "attention tail", "attention restart", "cpu value"], place)
                 XCTAssertEqual(try XCTUnwrap(parts["updated"]).frame.midY, try XCTUnwrap(parts["refresh"]).frame.midY, accuracy: 1, place)
 
@@ -117,19 +118,18 @@ final class OverviewAndEventsTests: FakeClusterTestCase {
                     XCTAssertLessThan(max(space.maxX, r.frame.maxX), tail.minX, place)
                     XCTAssertEqual(tail.midY, (r.frame.minY + reason.maxY) / 2, accuracy: 2, "\(place): buttons in the middle")
                 }
-                // Columns of Top CPU.
+                // Columns of the busiest pods.
                 let values = frames("cpu value").map(\.minX)
                 XCTAssertEqual(values.min() ?? 0, values.max() ?? 1, accuracy: 0.6, "\(place): CPU stands at one place")
-                for f in frames("cpu namespace") { XCTAssertEqual(f.maxX, right, accuracy: 0.6, "\(place): namespace") }
+                let ends = frames("cpu namespace").map(\.maxX)
+                XCTAssertEqual(ends.min() ?? 0, ends.max() ?? 1, accuracy: 0.6, "\(place): namespace")
                 XCTAssertTrue(frames("cpu name").allSatisfy { $0.width <= 420.6 }, place)
 
-                let cards = frames("card "), rows = Dictionary(grouping: cards) { $0.minY.rounded() }.values
-                XCTAssertEqual(cards.count, 7, place)
-                XCTAssertLessThanOrEqual((rows.map(\.count).max() ?? 9) - (rows.map(\.count).min() ?? 0), 1, "\(place): one card alone")
-                for row in rows {
-                    XCTAssertEqual(row.map(\.minX).min() ?? 0, left, accuracy: 0.6, "\(place): cards")
-                    XCTAssertEqual(row.map(\.maxX).max() ?? 0, right, accuracy: 0.6, "\(place): cards")
-                }
+                // Lanterns beside or under the verdict, meters up to the right edge.
+                XCTAssertEqual(frames("lanterns").count, 1, place)
+                let meters = frames("meter ")
+                XCTAssertEqual(meters.count, 2, place)
+                for f in meters { XCTAssertEqual(f.maxX, right, accuracy: 0.6, "\(place): meters") }
             }
         }
         }

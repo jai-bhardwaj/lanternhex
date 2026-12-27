@@ -94,6 +94,8 @@ struct ServiceDetailView: View {
                 }
             }
         }
+        .tabOnRequest(.services, svc.id) { yaml in tab = yaml ? .yaml : .overview }
+        .kubectlLine(.services, svc.namespace, svc.name, tab == .yaml ? .yaml : .overview)
         .navigationTitle(svc.name)
     }
 

@@ -14,17 +14,7 @@ struct ServicesListView: View {
                     Text("Choose a namespace to view its services.")
                 }
             } else if state.loadingServices && state.services.isEmpty {
-                // Only take over the view when there is nothing to show yet.
-                // Refreshing content that is already on screen stays in place; the
-                // spinner used to replace the list on every refresh, losing scroll
-                // position and flashing the rows.
-                VStack(spacing: 12) {
-                    ProgressView()
-                    Text("Loading services...")
-                        .foregroundStyle(Theme.text2)
-                        .font(.system(size: 12))
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                LoadingList(what: "services")
             } else {
                 servicesList
             }
@@ -56,15 +46,10 @@ struct ServicesListView: View {
             subtitle: state.listSubtitle(for: .services),
             changeScope: { state.namespaceMenuOpen = true })
         FilterField(prompt: "Filter services…", text: $state.serviceSearch)
-        List(state.filteredServices) { svc in
-            ServiceRow(service: svc, showNamespace: state.allNamespaces)
-                .favouriteRow(.service, namespace: svc.namespace, name: svc.name)
-                .vnextRow(isSelected: state.selectedService?.id == svc.id)
-                .onTapGesture { state.selectedService = svc }
-                .resourceListRow()
+        ResourceRows(items: state.filteredServices, selection: $state.selectedService, star: .service,
+                     namespace: \.namespace, name: \.name) { svc, showsNamespace in
+            ServiceRow(service: svc, showNamespace: showsNamespace)
         }
-        .id(state.listIdentity(isEmpty: state.filteredServices.isEmpty))
-        .vnextKeyboardSelection(items: state.filteredServices, selection: $state.selectedService)
         .overlay {
             if let reason = state.listFailure(for: .services) {
                 UnreadableListPane(type: .services, reason: reason)

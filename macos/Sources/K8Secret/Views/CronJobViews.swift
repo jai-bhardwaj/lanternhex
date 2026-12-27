@@ -13,18 +13,13 @@ struct CronJobsListView: View {
             subtitle: state.listSubtitle(for: .cronjobs),
             changeScope: { state.namespaceMenuOpen = true })
         FilterField(prompt: "Filter cronjobs…", text: $state.cronJobSearch)
-        List(state.filteredCronJobs) { cj in
-            CronJobRow(cronJob: cj, showNamespace: state.allNamespaces)
-                .favouriteRow(.cronjob, namespace: cj.namespace, name: cj.name)
-                .vnextRow(isSelected: state.selectedCronJob?.id == cj.id)
-                .onTapGesture { state.selectedCronJob = cj }
-                .resourceListRow()
+        ResourceRows(items: state.filteredCronJobs, selection: $state.selectedCronJob, star: .cronjob,
+                     namespace: \.namespace, name: \.name) { cj, showsNamespace in
+            CronJobRow(cronJob: cj, showNamespace: showsNamespace)
         }
-        .id(state.listIdentity(isEmpty: state.filteredCronJobs.isEmpty))
-        .vnextKeyboardSelection(items: state.filteredCronJobs, selection: $state.selectedCronJob)
         .overlay {
             if state.isInitialLoad {
-                ProgressView()
+                LoadingList(what: "cronjobs").background(Theme.panel)
             } else if let reason = state.listFailure(for: .cronjobs) {
                 UnreadableListPane(type: .cronjobs, reason: reason)
             } else if state.cronJobs.isEmpty {
@@ -52,7 +47,7 @@ struct CronJobRow: View {
         ListRow(name: cronJob.name, age: cronJob.age, namespace: showNamespace ? cronJob.namespace : nil,
                 columnsWidth: ListMetrics.cronJobs,
                 spoken: words.filter { !$0.isEmpty }.joined(separator: ", ")) {
-            RowStatus(text: status.text, color: status.color)
+            RowStatus(text: status.text, color: status.color, isWell: status.text == "Idle")
             RowText(part: "schedule", text: cronJob.schedule, mono: true, width: ListMetrics.schedule, mayCutFrom: 20)
             RowText(part: "lastRun", text: cronJob.lastRun, width: ListMetrics.lastRun,
                     hint: "Last run: \(cronJob.lastRun)")
@@ -99,6 +94,8 @@ struct CronJobDetailView: View {
                     }
                 }
             }
+            .tabOnRequest(.cronjobs, cj.id) { yaml in tab = yaml ? .yaml : .overview }
+            .kubectlLine(.cronjobs, cj.namespace, cj.name, tab == .yaml ? .yaml : .overview)
             .navigationTitle(cj.name)
         } else {
             NothingSelected(type: .cronjobs)
@@ -145,18 +142,14 @@ struct CronJobDetailView: View {
             .prefix(6)
         if !runs.isEmpty {
             VStack(alignment: .leading, spacing: 2) {
-                Text("RECENT RUNS")
-                    .font(.system(size: 10, weight: .semibold))
-                    .kerning(0.8)
-                    .foregroundStyle(Theme.text3)
+                Text("Recent runs").sectionLabel()
                     .padding(.bottom, 4)
                 HStack(spacing: 12) {
-                    Text("STARTED").frame(maxWidth: .infinity, alignment: .leading)
-                    Text("RESULT").frame(width: 100, alignment: .leading)
-                    Text("DURATION").frame(width: 80, alignment: .leading)
+                    Text("Started").frame(maxWidth: .infinity, alignment: .leading)
+                    Text("Result").frame(width: 100, alignment: .leading)
+                    Text("Duration").frame(width: 80, alignment: .leading)
                 }
-                .font(.system(size: 10.5, weight: .semibold))
-                .kerning(0.5)
+                .font(.system(size: 11.5, weight: .medium))
                 .foregroundStyle(Theme.text3)
                 ForEach(Array(runs)) { run in
                     HStack(spacing: 12) {
