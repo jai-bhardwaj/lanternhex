@@ -21,7 +21,9 @@ struct Comb: Equatable {
     private var rows: Int { max(1, (count + columns - 1) / columns) }
 
     var size: CGSize {
-        let wide = CGFloat(min(max(count, 1), columns)) + (rows > 1 ? 0.5 : 0)
+        // The second row stands half a lantern further right, if it is that long.
+        let second = min(max(count - columns, 0), columns)
+        let wide = max(CGFloat(min(max(count, 1), columns)), second > 0 ? CGFloat(second) + 0.5 : 0)
         return CGSize(width: wide * across, height: CGFloat(rows - 1) * down + radius * 2 + 4)
     }
 

@@ -115,4 +115,14 @@ final class RolloutsTests: XCTestCase {
         XCTAssertEqual(Kubectl.quoted("$(id)"), "'$(id)'")
         XCTAssertEqual(Kubectl.canList(.secrets, context: "a", namespace: nil), "kubectl --context a auth can-i list secrets -A")
     }
+
+    func testTheSameImageShowsOnlyItsTags() {
+        let same = Rollouts.tagsOnly("host:5000/shop/web:3.9.4", "host:5000/shop/web:4.0.1")
+        XCTAssertEqual(same?.from, "3.9.4")
+        XCTAssertEqual(same?.to, "4.0.1")
+        XCTAssertNil(Rollouts.tagsOnly("shop/web:1", "shop/api:1"))
+        XCTAssertNil(Rollouts.tagsOnly("host:5000/web", "host:5000/web:2"), "a port is not a tag")
+        XCTAssertNil(Rollouts.tagsOnly("web@sha256:aa", "web@sha256:bb"))
+        XCTAssertNil(Rollouts.tagsOnly(nil, "web:1"))
+    }
 }

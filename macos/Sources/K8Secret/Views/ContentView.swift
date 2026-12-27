@@ -170,7 +170,7 @@ struct ContentView: View {
                 markLanded = true
                 bootDone = true
                 await state.connect()
-                await UpdateChecker.shared.checkForUpdates()
+                await UpdateChecker.shared.checkForUpdates(quiet: true)
                 return
             }
             LaunchCeremony.played = true
@@ -325,7 +325,7 @@ struct ContentView: View {
                 // gets it — once, and never in the middle of an update note.
                 if !showWhatsNew && !showFirstRun { await startTour() }
             }
-            await UpdateChecker.shared.checkForUpdates()
+            await UpdateChecker.shared.checkForUpdates(quiet: true)
         }
     }
 

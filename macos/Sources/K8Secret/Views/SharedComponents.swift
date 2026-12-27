@@ -517,9 +517,9 @@ struct UnreadableListPane: View {
     var body: some View {
         let refused = reason.contains("403")
         EmptyPane(icon: refused ? "lock" : "exclamationmark.triangle", title: "Couldn't read \(type.rawValue)",
-                  message: "In \(state.namespaceScopeName): \(reason)." + (refused ? " This asks the cluster what your login may do:" : ""),
+                  message: "In \(state.listNamespace ?? "all namespaces"): \(reason)." + (refused ? " This asks the cluster what your login may do:" : ""),
                   retry: { Task { await state.refreshCurrentDestination() } },
-                  command: refused ? Kubectl.canList(type, context: state.context, namespace: state.onlyNamespace) : nil)
+                  command: refused ? Kubectl.canList(type, context: state.context, namespace: state.listNamespace) : nil)
     }
 }
 

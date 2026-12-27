@@ -41,6 +41,8 @@ enum DemoShop {
                          "template": template(app, tag: app.tag, hash: nil)],
                 "status": ["observedGeneration": 3, "replicas": app.replicas, "readyReplicas": app.ready, "availableReplicas": app.ready, "updatedReplicas": app.replicas,
                            "conditions": [["type": "Available", "status": down ? "False" : "True", "reason": down ? "MinimumReplicasUnavailable" : "MinimumReplicasAvailable",
+                                           "message": "", "lastTransitionTime": ago(25)],
+                                          ["type": "Progressing", "status": "True", "reason": app.name == "mailer" ? "ReplicaSetUpdated" : "NewReplicaSetAvailable",
                                            "message": "", "lastTransitionTime": ago(25)]]]]
     }
 

@@ -14,7 +14,7 @@ struct ServicesListView: View {
                     Text("Choose a namespace to view its services.")
                 }
             } else if state.loadingServices && state.services.isEmpty {
-                LoadingList(what: "services")
+                LoadingPane(type: .services)
             } else {
                 servicesList
             }

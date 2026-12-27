@@ -14,7 +14,7 @@ struct DeploymentsListView: View {
                     Text("Choose a namespace to view its deployments.")
                 }
             } else if state.loadingDeployments && state.deployments.isEmpty {
-                LoadingList(what: "deployments")
+                LoadingPane(type: .deployments)
             } else {
                 deploymentsList
             }

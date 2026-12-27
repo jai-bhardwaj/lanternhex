@@ -16,6 +16,7 @@ struct ResourceRows<Item: Identifiable & Equatable, Row: View>: View where Item.
         let groups = RowGroup.make(items, all: state.allNamespaces, namespace: namespace) { item in
             star.map { state.favourites.contains($0, namespace: namespace(item), name: name(item)) } ?? false
         }
+        ScrollViewReader { reader in
         List {
             GroupedRows(groups: groups) { item, showsNamespace in
                 Group {
@@ -32,6 +33,14 @@ struct ResourceRows<Item: Identifiable & Equatable, Row: View>: View where Item.
         }
         .id(state.listIdentity(isEmpty: items.isEmpty))
         .vnextKeyboardSelection(items: groups.flatMap(\.items), selection: $selection)
+        // Opened from the Overview, ⌘K or with the arrow keys, a row may be
+        // out of sight. One that is in sight stays where it is.
+        .task(id: "\(selection?.id ?? "")|\(items.isEmpty)") {
+            guard let id = selection?.id, !items.isEmpty else { return }
+            await Task.yield()
+            reader.scrollTo(id)
+        }
+        }
     }
 }
 

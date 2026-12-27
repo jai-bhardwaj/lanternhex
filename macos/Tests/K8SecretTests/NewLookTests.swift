@@ -145,4 +145,21 @@ final class NewLookTests: FakeClusterTestCase {
             }
         }
     }
+
+    func testOnlyARolloutUnderWayCountsAsRolling() {
+        func deployment(_ reason: String) -> K8sDeployment {
+            K8sDeployment(id: "shop/web", name: "web", namespace: "shop", replicas: 2, readyReplicas: 1, availableReplicas: 1, updatedReplicas: 2,
+                          images: [], strategy: "RollingUpdate", createdAt: Date(), labels: [:],
+                          conditions: [DeploymentCondition(type: "Progressing", status: "True", reason: reason, message: "", lastTransition: nil)])
+        }
+        func pod(minutes: Double) -> K8sPod {
+            K8sPod(id: "shop/web-1a-x", name: "web-1a-x", namespace: "shop", phase: "Pending", readyCount: 0, totalCount: 1, restarts: 0, nodeName: "",
+                   podIP: "", hostIP: "", createdAt: Date().addingTimeInterval(-minutes * 60), labels: [:], containers: [], ownerKind: "ReplicaSet", ownerName: "web-1a")
+        }
+        let rolling = deployment("ReplicaSetUpdated"), finished = deployment("NewReplicaSetAvailable")
+        XCTAssertTrue(OverviewView.isRolling(rolling, pods: [pod(minutes: 30)]))
+        XCTAssertTrue(OverviewView.isRolling(finished, pods: [pod(minutes: 1)]), "just scaled up")
+        XCTAssertFalse(OverviewView.isRolling(finished, pods: [pod(minutes: 30)]), "nothing is on its way")
+        XCTAssertEqual(AppState.status(of: finished, pods: [pod(minutes: 30)]), .degraded)
+    }
 }

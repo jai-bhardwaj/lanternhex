@@ -51,12 +51,17 @@ final class UpdateChecker {
 
     static let shared = UpdateChecker()
 
-    func checkForUpdates() async {
+    /// The check at launch is `quiet`: nobody asked for it, so nobody has to
+    /// read that it failed.
+    func checkForUpdates(quiet: Bool = false) async {
         guard !checking else { return }
         checking = true
         error = nil
 
-        defer { checking = false }
+        defer {
+            checking = false
+            if quiet { error = nil }
+        }
 
         guard let manifestURL = URL(string: AppConstants.updateManifestURL) else {
             error = "Invalid update URL"

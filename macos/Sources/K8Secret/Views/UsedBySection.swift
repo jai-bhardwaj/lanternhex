@@ -45,7 +45,7 @@ struct UsedBySection: View {
             Task { await state.openResource(.deployments, dep.namespace, dep.name) }
         } label: {
             HStack(spacing: 10) {
-                Circle().fill(dep.readyReplicas < dep.replicas ? Theme.warn : dep.replicas == 0 ? Theme.text3 : Theme.ok)
+                Circle().fill(state.needsAttention(dep) ? Theme.bad : dep.readyReplicas < dep.replicas ? Theme.warn : dep.replicas == 0 ? Theme.text3 : Theme.ok)
                     .frame(width: 8, height: 8)
                 Text(verbatim: dep.name)
                     .font(.system(size: 12.5, weight: .medium))

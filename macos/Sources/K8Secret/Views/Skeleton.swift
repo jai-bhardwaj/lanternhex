@@ -44,6 +44,20 @@ struct LoadingList: View {
     }
 }
 
+/// A whole list pane before its first answer: the title stays where it will be.
+struct LoadingPane: View {
+    @Environment(AppState.self) private var state
+    let type: ResourceType
+
+    var body: some View {
+        VStack(spacing: 0) {
+            PaneHeader(title: type.rawValue, subtitle: "in \(state.listNamespace ?? "all namespaces")",
+                       changeScope: { state.namespaceMenuOpen = true })
+            LoadingList(what: type.rawValue.lowercased())
+        }
+    }
+}
+
 /// The Overview before its first answer.
 struct LoadingOverview: View {
     let sentence: String

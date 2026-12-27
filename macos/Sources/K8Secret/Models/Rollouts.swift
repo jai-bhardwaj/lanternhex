@@ -90,6 +90,17 @@ enum Rollouts {
 
     // MARK: Comparing
 
+    /// "3.9.4" and "4.0.1" for two tags of one image, else nil.
+    static func tagsOnly(_ from: String?, _ to: String?) -> (from: String, to: String)? {
+        func split(_ image: String?) -> (name: Substring, tag: Substring)? {
+            guard let image, !image.contains("@"), let colon = image.lastIndex(of: ":"),
+                  !image[colon...].contains("/") else { return nil } // a registry's port
+            return (image[..<colon], image[image.index(after: colon)...])
+        }
+        guard let a = split(from), let b = split(to), a.name == b.name else { return nil }
+        return (String(a.tag), String(b.tag))
+    }
+
     /// What changed between two templates, the image first.
     static func changes(from old: Rollout, to new: Rollout) -> [RolloutChange] {
         Set(old.settings.keys).union(new.settings.keys)

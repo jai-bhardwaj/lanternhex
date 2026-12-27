@@ -381,6 +381,28 @@ struct KVRow: View {
     }
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            columns
+            // Under its key with the row's whole width: beside it there is
+            // room for a dozen letters in a narrow pane.
+            if isRevealed, !kv.isBinary {
+                RevealedValue(value: kv.value, isDeleted: kv.status == .deleted, secondsLeft: secondsLeft, showsAll: $showsAll)
+                    .rowPart("revealed \(kv.key)")
+                    .contentShape(Rectangle())
+                    // Only the eye button reveals. A click on a masked value
+                    // does nothing, since the editor would show it in plain
+                    // text; once it is revealed, a click opens the editor (so
+                    // does the pencil button).
+                    .onTapGesture {
+                        if kv.status != .deleted { state.editingKey = K8sKeyValue(id: kv.key, key: kv.key, value: kv.value) }
+                    }
+            }
+        }
+        .padding(.vertical, 9)
+        .overlay(alignment: .bottom) { Theme.line.frame(height: 1) }
+    }
+
+    private var columns: some View {
         KVColumns {
             HStack(spacing: 8) {
                 // One width for all, so a changed key does not start further
@@ -399,8 +421,6 @@ struct KVRow: View {
 
             actions
         }
-        .padding(.vertical, 9)
-        .overlay(alignment: .bottom) { Theme.line.frame(height: 1) }
     }
 
     /// Masked until explicitly revealed, so screen shares, screenshots and
@@ -423,8 +443,7 @@ struct KVRow: View {
                     .accessibilityLabel("Binary value, locked: it can't be edited here")
                     .frame(maxWidth: .infinity, alignment: .leading)
                 } else if isRevealed {
-                    RevealedValue(value: kv.value, isDeleted: kv.status == .deleted, secondsLeft: secondsLeft, showsAll: $showsAll)
-                        .rowPart("revealed \(kv.key)")
+                    Color.clear.frame(height: 0)
                 } else {
                     // Twelve dots, or four where a narrow row has no room for
                     // them: that depends on the window, never on the value.
@@ -441,15 +460,6 @@ struct KVRow: View {
                 }
             }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .contentShape(Rectangle())
-        // Only the eye button reveals. A click on a masked value does
-        // nothing, since the editor would show it in plain text; once it is
-        // revealed, a click opens the editor (so does the pencil button).
-        .onTapGesture {
-            if isRevealed, kv.status != .deleted {
-                state.editingKey = K8sKeyValue(id: kv.key, key: kv.key, value: kv.value)
-            }
-        }
         .task(id: isRevealed) {
             showsAll = false
             guard isRevealed else { return }

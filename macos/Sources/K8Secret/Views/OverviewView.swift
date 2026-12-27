@@ -41,12 +41,25 @@ struct OverviewView: View {
         let namespace: String
         let why: String
         let type: ResourceType
+        /// A rollout under way that nothing has gone wrong with. The cluster
+        /// calls it failed by itself when it takes too long.
+        var isRolling = false
+        var color: Color { isRolling ? Theme.warn : Theme.bad }
     }
 
+    /// What is broken first, then what is only on its way.
     private var needsAttention: [Attention] {
-        Self.attention(deps: deps, pods: pods).map {
-            Attention(id: $0.id, name: $0.name, namespace: $0.namespace, why: $0.why, type: $0.type)
+        let found = Self.attention(deps: deps, pods: pods).map { item in
+            let dep = item.type == .deployments ? deps.first { "d/\($0.id)" == item.id } : nil
+            let rolling = dep.map { Self.isRolling($0, pods: pods) } ?? false
+            return Attention(id: item.id, name: item.name, namespace: item.namespace,
+                             why: rolling ? "rolling out, \(item.why)" : item.why, type: item.type, isRolling: rolling)
         }
+        return found.filter { !$0.isRolling } + found.filter(\.isRolling)
+    }
+
+    static func isRolling(_ dep: K8sDeployment, pods: [K8sPod]) -> Bool {
+        AppState.status(of: dep, pods: Self.pods(of: dep, in: pods)) == .updating
     }
 
     /// One row per broken thing. A pod whose deployment is already listed is
@@ -116,8 +129,10 @@ struct OverviewView: View {
 
     private var verdict: String {
         guard state.overviewHealthKnown else { return state.overviewLoaded ? "Health unknown" : "Checking…" }
-        let found = needsAttention
-        guard !found.isEmpty else { return "All systems running" }
+        let all = needsAttention, found = all.filter { !$0.isRolling }
+        guard !found.isEmpty else {
+            return all.isEmpty ? "All systems running" : all.count == 1 ? "1 deployment is rolling out" : "\(all.count) deployments are rolling out"
+        }
         let kinds = Set(found.map(\.type))
         let word = kinds == [.deployments] ? "deployment" : kinds == [.pods] ? "pod" : "thing"
         return found.count == 1 ? "1 \(word) needs you" : "\(found.count) \(word)s need you"
@@ -163,9 +178,20 @@ struct OverviewView: View {
                         }
                     }
                     findings
-                    BesideOrBelow(share: 0.58) {
-                        busiest
-                        capacity
+                    if state.overviewPodsError == nil {
+                        BesideOrBelow(share: 0.58) {
+                            busiest
+                            capacity
+                        }
+                    } else if state.overviewPodsError?.contains("403") == true {
+                        // Without the pods, "nothing was measured" would be a guess.
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("This asks the cluster what your login may do:")
+                                .font(.system(size: 13))
+                                .foregroundStyle(Theme.text2)
+                            CommandBox(command: Kubectl.canList(.pods, context: state.context, namespace: state.onlyNamespace))
+                                .frame(maxWidth: 620)
+                        }
                     }
                     recent
                 }
@@ -360,7 +386,7 @@ struct OverviewView: View {
                 jump(to: item)
             } label: {
                 HStack(alignment: .top, spacing: 10) {
-                    Circle().fill(Theme.bad)
+                    Circle().fill(item.color)
                         .frame(width: 8, height: 8)
                         .rowPart("attention dot \(item.id)")
                         .padding(.top, 5)
@@ -376,7 +402,7 @@ struct OverviewView: View {
                         HStack(spacing: 10) {
                             Text(verbatim: item.why)
                                 .font(.system(size: 11, weight: .semibold))
-                                .foregroundStyle(Theme.bad)
+                                .foregroundStyle(item.color)
                                 .fixedSize()
                                 .rowPart("attention reason \(item.id)")
                             Text(verbatim: item.namespace)
@@ -427,8 +453,8 @@ struct OverviewView: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 7)
-        .background(Theme.soft(Theme.bad), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Theme.bad.opacity(0.35), lineWidth: 1))
+        .background(Theme.soft(item.color), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(item.color.opacity(0.35), lineWidth: 1))
     }
 
     /// A deployment's logs are its pods' logs, streamed together.

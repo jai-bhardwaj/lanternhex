@@ -128,6 +128,7 @@ struct RolloutChanges: View {
                         .truncationMode(.middle)
                         .fixedSize(horizontal: false, vertical: true)
                         .textSelection(.enabled)
+                        .tip([change.from, change.to].compactMap(\.self).joined(separator: "  →  "))
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .accessibilityElement(children: .combine)
@@ -143,10 +144,12 @@ struct RolloutChanges: View {
     private func value(_ change: RolloutChange) -> AttributedString {
         if change.what == Rollouts.restartSetting { return AttributedString("restarted by hand") }
         if change.from == Rollouts.hidden, change.to == Rollouts.hidden { return AttributedString("changed, value hidden") }
-        var old = AttributedString(shown(change.from))
+        // The same image with another tag: only the tags, the rest is no news.
+        let short = change.what == "image" || change.what.hasSuffix(" image") ? Rollouts.tagsOnly(change.from, change.to) : nil
+        var old = AttributedString(shown(short?.from ?? change.from))
         old.foregroundColor = Theme.text2
         old.strikethroughStyle = change.from == nil ? nil : .single
-        var new = AttributedString(shown(change.to))
+        var new = AttributedString(shown(short?.to ?? change.to))
         new.foregroundColor = Theme.text
         return old + AttributedString("  →  ") + new
     }

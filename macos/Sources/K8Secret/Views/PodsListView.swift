@@ -14,7 +14,7 @@ struct PodsListView: View {
                     Text("Choose a namespace to view its pods.")
                 }
             } else if state.loadingPods && state.pods.isEmpty {
-                LoadingList(what: "pods")
+                LoadingPane(type: .pods)
             } else {
                 podsList
             }

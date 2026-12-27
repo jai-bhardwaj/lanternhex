@@ -94,15 +94,16 @@ extension AppState {
         }
         for d in deps {
             add(.deployments, d.namespace, d.name) {
-                let crashing = (podsOf[d.id] ?? []).filter(\.isRestartLooping).count
+                let own = podsOf[d.id] ?? [], crashing = own.filter(\.isRestartLooping).count
+                let status = Self.status(of: d, pods: own)
                 $0.replicas = d.replicas
                 if crashing > 0, d.readyReplicas < d.replicas {
                     $0.state = .broken
                     $0.note = "\(crashing) of \(d.replicas) crash-looping"
-                } else if d.status == .failed || d.status == .degraded {
+                } else if status == .failed || status == .degraded {
                     $0.state = .broken
-                    $0.note = d.status == .failed ? "rollout failed" : "\(d.readyReplicas) of \(d.replicas) ready"
-                } else if d.status == .updating {
+                    $0.note = status == .failed ? "rollout failed" : "\(d.readyReplicas) of \(d.replicas) ready"
+                } else if status == .updating {
                     $0.state = .starting
                     $0.note = "\(d.readyReplicas) of \(d.replicas) ready"
                 }

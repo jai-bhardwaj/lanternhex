@@ -1111,6 +1111,9 @@ final class AppState {
             && name.range(of: "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$", options: .regularExpression) != nil
     }
 
+    /// The namespace the lists show, nil for all of them.
+    var listNamespace: String? { allNamespaces ? nil : selectedNamespace?.name }
+
     /// The one namespace cluster-wide screens must keep to, or nil for all.
     var onlyNamespace: String? {
         namespaceListRefused ? selectedNamespace?.name : nil
@@ -2531,9 +2534,22 @@ final class AppState {
     /// crashing is not "rolling", however long that lasts. A rollout Kubernetes
     /// itself calls failed stays "failed", which says more.
     func status(of dep: K8sDeployment) -> DeploymentStatus {
+        Self.status(of: dep, pods: pods(of: dep))
+    }
+
+    /// `pods` are the deployment's own.
+    nonisolated static func status(of dep: K8sDeployment, pods: [K8sPod]) -> DeploymentStatus {
         let status = dep.status
-        guard status == .updating || status == .degraded, crashingPods(of: dep) > 0 else { return status }
-        return .crashLooping
+        guard status == .updating || status == .degraded else { return status }
+        if pods.contains(where: \.isRestartLooping) { return .crashLooping }
+        // The last rollout is long finished, and still a pod isn't ready:
+        // nothing is on its way that would mend it, and Kubernetes never calls
+        // this failed. Young pods may be a scale-up; they get the ten minutes
+        // Kubernetes gives a rollout.
+        let finished = dep.updatedReplicas >= dep.replicas
+            && dep.conditions.contains { $0.type == "Progressing" && $0.reason == "NewReplicaSetAvailable" }
+        let starting = pods.contains { !$0.isHealthy && Date().timeIntervalSince($0.createdAt) < 600 }
+        return status == .updating && finished && !starting && !pods.isEmpty ? .degraded : status
     }
 
     func crashingPods(of dep: K8sDeployment) -> Int {

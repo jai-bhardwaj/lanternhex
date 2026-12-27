@@ -14,7 +14,7 @@ struct SecretsListView: View {
                     Text("Choose a namespace from the Namespace pill in the toolbar to see its secrets.")
                 }
             } else if state.loadingSecrets && state.secrets.isEmpty {
-                LoadingList(what: "secrets")
+                LoadingPane(type: .secrets)
             } else {
                 secretsList
             }
