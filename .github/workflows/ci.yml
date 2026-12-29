@@ -15,6 +15,11 @@ on:
         type: boolean
         required: false
         default: false
+      intel:
+        description: "Test on an Intel Mac, for when GitHub has no free Apple silicon Mac."
+        type: boolean
+        required: false
+        default: false
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -24,7 +29,7 @@ jobs:
   build-and-test:
     name: Build & test (macOS)
     if: ${{ !inputs.app }}
-    runs-on: macos-15
+    runs-on: ${{ inputs.intel && 'macos-15-intel' || 'macos-15' }}
     defaults:
       run:
         working-directory: macos
@@ -45,8 +50,8 @@ jobs:
         uses: actions/cache@v4
         with:
           path: macos/.build
-          key: spm-${{ runner.os }}-${{ hashFiles('macos/Package.swift', 'macos/Sources/**/*.swift') }}
-          restore-keys: spm-${{ runner.os }}-
+          key: spm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('macos/Package.swift', 'macos/Sources/**/*.swift') }}
+          restore-keys: spm-${{ runner.os }}-${{ runner.arch }}-
 
       # Warnings in this codebase have twice hidden real concurrency bugs, so any
       # new one fails the build.
