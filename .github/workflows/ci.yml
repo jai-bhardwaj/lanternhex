@@ -153,7 +153,8 @@ jobs:
   preview-app:
     name: App to try
     if: ${{ inputs.app }}
-    runs-on: macos-15
+    # Intel, because GitHub's Apple silicon Macs can be fully booked. It builds both.
+    runs-on: macos-15-intel
     defaults:
       run:
         working-directory: macos
