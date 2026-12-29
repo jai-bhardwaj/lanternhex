@@ -81,7 +81,7 @@ struct IngressDetailView: View {
                         KVGrid(rows: [
                             ("Host", ing.primaryHost, true),
                             ("Class", ing.className.isEmpty ? "—" : ing.className, false),
-                            ("TLS", ing.tls ? "Terminated at ingress — \(ing.tlsHosts.joined(separator: ", "))" : "None", false),
+                            ("TLS", ing.tls ? "Ends at the ingress, for \(ing.tlsHosts.joined(separator: ", "))" : "None", false),
                             ("Age", ing.age, false),
                         ])
                     }

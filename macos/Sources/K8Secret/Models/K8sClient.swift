@@ -427,6 +427,36 @@ struct K8sJob: Identifiable, Hashable {
 }
 
 extension K8sCronJob {
+    /// "Every day at 02:00" for the common schedules; nil for the rest, which
+    /// are better read as they are than half explained.
+    static func inWords(_ schedule: String) -> String? {
+        let short = ["@hourly": "0 * * * *", "@daily": "0 0 * * *", "@midnight": "0 0 * * *", "@weekly": "0 0 * * 0", "@monthly": "0 0 1 * *"]
+        let f = (short[schedule] ?? schedule).split(whereSeparator: \.isWhitespace).map(String.init)
+        guard f.count == 5, f[3] == "*" else { return nil }
+        func step(_ field: String, _ whole: Int) -> Int? {
+            guard field.hasPrefix("*/"), let n = Int(field.dropFirst(2)), n > 1, n < whole, whole % n == 0 else { return nil }
+            return n
+        }
+        if f[1] == "*", f[2] == "*", f[4] == "*" {
+            if f[0] == "*" { return "Every minute" }
+            if let n = step(f[0], 60) { return "Every \(n) minutes" }
+            if f[0] == "0" { return "Every hour" }
+            if let m = Int(f[0]), (1...59).contains(m) { return "Every hour, at minute \(m)" }
+            return nil
+        }
+        if f[0] == "0", let n = step(f[1], 24), f[2] == "*", f[4] == "*" { return "Every \(n) hours" }
+        guard let m = Int(f[0]), (0...59).contains(m), let h = Int(f[1]), (0...23).contains(h) else { return nil }
+        let time = String(format: "%02d:%02d", h, m)
+        let days = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
+        switch (f[2], f[4]) {
+        case ("*", "*"): return "Every day at \(time)"
+        case ("*", "1-5"): return "Monday to Friday at \(time)"
+        case ("*", let day): return Int(day).flatMap { (0...6).contains($0) ? "Every \(days[$0]) at \(time)" : nil }
+        case (let day, "*"): return Int(day).flatMap { (1...31).contains($0) ? "On day \($0) of the month at \(time)" : nil }
+        default: return nil
+        }
+    }
+
     /// The zone the schedule is written in: the cron job's own, else UTC, which
     /// is what the controller runs in on nearly every cluster. Never the Mac's.
     /// nil when the cluster names a zone this Mac doesn't know.

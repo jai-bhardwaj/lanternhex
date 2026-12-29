@@ -54,7 +54,7 @@ struct ServiceForwardLine: View {
         case .failed:
             button("Retry port forward", icon: "arrow.clockwise", color: Theme.bad, action: start)
         case nil:
-            button("Port Forward", icon: "network.badge.shield.half.filled", color: Theme.cpu, action: start)
+            button("Forward port", icon: "arrow.right.to.line", color: Theme.text, action: start)
         }
     }
 
@@ -115,7 +115,7 @@ struct ServiceForwardLine: View {
         Button(action: action) {
             HStack(spacing: 6) {
                 Image(systemName: icon).font(.system(size: 11, weight: .semibold))
-                Text(title).font(.system(size: 11, weight: .semibold, design: .monospaced))
+                Text(title).font(.system(size: 12, weight: .semibold))
             }
             .fixedSize()
             .modifier(ForwardBox(color: color))
@@ -203,12 +203,12 @@ struct ServicePortCard: View {
 
     private var boxes: some View {
         HStack(spacing: 3) {
-            numberBox("\(port.port)", color: Theme.cpu, label: "Port")
+            numberBox("\(port.port)", color: Theme.text, label: "Port")
             arrow
-            numberBox(port.targetPort, color: Theme.ok, label: "Target", width: targetBox)
+            numberBox(port.targetPort, color: Theme.text, label: "Target", width: targetBox)
             if let node = port.nodePort {
                 arrow
-                numberBox("\(node)", color: Theme.warn, label: "Node")
+                numberBox("\(node)", color: Theme.text, label: "Node")
             } else if nodePorts, !twoLines {
                 arrow.hidden()
                 Color.clear.frame(width: Self.box, height: 1)
@@ -233,8 +233,8 @@ struct ServicePortCard: View {
                 .fixedSize()
                 .rowPart("port \(label) \(port.port)")
             Text(label)
-                .font(.system(size: 10.5, design: .monospaced))
-                .foregroundStyle(Theme.text3)
+                .font(.system(size: 10.5))
+                .foregroundStyle(Theme.text2)
                 .fixedSize()
         }
         .padding(.horizontal, 4)

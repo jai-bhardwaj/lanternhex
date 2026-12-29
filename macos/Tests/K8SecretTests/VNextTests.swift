@@ -144,6 +144,17 @@ final class PressureThresholdTests: XCTestCase {
 // MARK: - CronJob parsing
 
 final class CronJobParseTests: XCTestCase {
+    func testOnlyASchedulePeopleCanSayInOneSentenceIsPutInWords() {
+        let said = ["0 2 * * *": "Every day at 02:00", "@daily": "Every day at 00:00", "*/15 * * * *": "Every 15 minutes", "0 * * * *": "Every hour",
+                    "7 * * * *": "Every hour, at minute 7", "0 */6 * * *": "Every 6 hours", "30 9 * * 1-5": "Monday to Friday at 09:30",
+                    "0 0 * * 0": "Every Sunday at 00:00", "0 4 1 * *": "On day 1 of the month at 04:00", "* * * * *": "Every minute"]
+        for (schedule, words) in said { XCTAssertEqual(K8sCronJob.inWords(schedule), words, schedule) }
+        // Every 7 minutes isn't: it starts anew at each hour.
+        for schedule in ["*/7 * * * *", "0 2 1 * 1", "0 2 * 3 *", "15,45 8-18/2 * * *", "0 25 * * *", "nonsense"] {
+            XCTAssertNil(K8sCronJob.inWords(schedule), schedule)
+        }
+    }
+
 
     private func item(_ overrides: [String: Any] = [:]) -> [String: Any] {
         var base: [String: Any] = [

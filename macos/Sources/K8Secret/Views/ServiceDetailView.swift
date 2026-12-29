@@ -102,14 +102,13 @@ struct ServiceDetailView: View {
     @ViewBuilder
     private func headerStatus(_ svc: K8sService) -> some View {
         HStack(spacing: 4) {
-            Circle().fill(typeColor(svc)).frame(width: 6, height: 6)
             Text(svc.type)
-                .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                .font(.system(size: 11, weight: .semibold))
         }
-        .foregroundStyle(typeColor(svc))
+        .foregroundStyle(Theme.text2)
         .padding(.horizontal, 8)
         .padding(.vertical, 3)
-        .background(typeColor(svc).opacity(0.12), in: Capsule())
+        .background(Theme.soft(Theme.text2), in: Capsule())
         .fixedSize()
 
         Label("\(svc.ports.count) port\(svc.ports.count == 1 ? "" : "s")", systemImage: "arrow.left.arrow.right")
@@ -153,8 +152,7 @@ struct ServiceDetailView: View {
 
     private func networkSection(_ svc: K8sService) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Label("Network", systemImage: "network")
-                .font(.system(size: 13, weight: .semibold, design: .monospaced))
+            Text("Network").sectionLabel()
 
             // Side by side in halves; the cluster IP alone has the whole width.
             HStack(spacing: 10) {
@@ -179,7 +177,7 @@ struct ServiceDetailView: View {
         HStack {
             VStack(alignment: .leading, spacing: 2) {
                 Text(label)
-                    .font(.system(size: 11, weight: .bold, design: .monospaced))
+                    .font(.system(size: 11, weight: .medium))
                     .foregroundStyle(Theme.text2)
                 Text(value)
                     .font(.system(size: 12, design: .monospaced))
@@ -212,8 +210,7 @@ struct ServiceDetailView: View {
 
     private func portsSection(_ svc: K8sService) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Label("Ports", systemImage: "arrow.left.arrow.right")
-                .font(.system(size: 13, weight: .semibold, design: .monospaced))
+            Text("Ports").sectionLabel()
 
             ForEach(svc.ports, id: \.self) { port in
                 ServicePortCard(port: port, forward: forward(svc, port),
@@ -228,14 +225,13 @@ struct ServiceDetailView: View {
 
     private func selectorSection(_ svc: K8sService) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Label("Selector", systemImage: "line.3.horizontal.decrease.circle")
-                .font(.system(size: 13, weight: .semibold, design: .monospaced))
+            Text("Selector").sectionLabel()
 
             FlowLayout(spacing: 6) {
                 ForEach(svc.selector.sorted(by: { $0.key < $1.key }), id: \.key) { key, value in
                     HStack(spacing: 4) {
                         Text(key)
-                            .foregroundStyle(Theme.cpu)
+                            .foregroundStyle(Theme.text2)
                         Text("=")
                             .foregroundStyle(Theme.text3)
                         Text(value)
@@ -244,7 +240,7 @@ struct ServiceDetailView: View {
                     .font(.system(size: 11, design: .monospaced))
                     .padding(.horizontal, 8)
                     .padding(.vertical, 4)
-                    .background(Theme.cpu.opacity(0.08), in: RoundedRectangle(cornerRadius: 6))
+                    .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 6))
                 }
             }
         }
@@ -260,8 +256,7 @@ struct ServiceDetailView: View {
             }
         }
         return VStack(alignment: .leading, spacing: 8) {
-            Label("Endpoints", systemImage: "point.3.connected.trianglepath.dotted")
-                .font(.system(size: 13, weight: .semibold, design: .monospaced))
+            Text("Endpoints").sectionLabel()
 
             if matching.isEmpty {
                 Text("No pods match this selector, so traffic to this service goes nowhere.")
@@ -308,17 +303,7 @@ struct ServiceDetailView: View {
             state.selectedPod = state.pods.first { $0.id == pod.id }
         }
     }
-
-    private func typeColor(_ svc: K8sService) -> Color {
-        switch svc.type.lowercased() {
-        case "loadbalancer": return Theme.memory
-        case "nodeport": return Theme.warn
-        case "clusterip": return Theme.cpu
-        default: return .secondary
-        }
     }
-
-}
 
 /// The landing path for a forwarded port, e.g. `/admin/queues`.
 ///

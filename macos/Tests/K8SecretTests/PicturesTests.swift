@@ -58,7 +58,8 @@ final class PicturesTests: FakeClusterTestCase {
 
     private func draw(_ stage: Stage, _ name: String, after seconds: Double = 0.8) async throws {
         try await rest(seconds)
-        let view = try XCTUnwrap(stage.window.contentView?.superview)
+        // A sheet is a window of its own.
+        let view = try XCTUnwrap((stage.window.attachedSheet ?? stage.window).contentView?.superview)
         view.layoutSubtreeIfNeeded()
         let size = view.bounds.size
         let rep = try XCTUnwrap(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(size.width * 2), pixelsHigh: Int(size.height * 2), bitsPerSample: 8,
@@ -196,15 +197,19 @@ final class PicturesTests: FakeClusterTestCase {
             state.isAddingKey = true
             try await draw(s, "38-add-key-\(mode)")
             state.isAddingKey = false
+            try await rest(1)
             state.showBulkImport = true
             try await draw(s, "39-bulk-import-\(mode)")
             state.showBulkImport = false
+            try await rest(1)
             state.secretExportOpen = true
             try await draw(s, "40-export-\(mode)")
             state.secretExportOpen = false
+            try await rest(1)
             state.settingsOpen = true
             try await draw(s, "41-settings-\(mode)")
             state.settingsOpen = false
+            state.clusterSwitcherFromToolbar = true
             state.clusterSwitcherOpen = true
             try await draw(s, "42-clusters-\(mode)")
             state.clusterSwitcherOpen = false
@@ -224,6 +229,7 @@ final class PicturesTests: FakeClusterTestCase {
             let id = LogStreamID(context: "lab", namespace: "shop", pod: "storefront-12f9c-x2k9p", container: "app"), logs = LogStreamState(id: id)
             let live = stage(980, 560, dark: dark, showing: AnyView(LogStreamWindow(logID: id, state: logs)))
             defer { close(live) }
+            for _ in 0..<100 where logs.isStreaming || logs.lines.isEmpty { try await rest(0.1) }
             try await draw(live, "50-log-ended-\(mode)", after: 2)
             logs.isStreaming = true
             for i in 0..<40 {

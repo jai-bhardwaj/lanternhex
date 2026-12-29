@@ -57,7 +57,7 @@ struct LogStreamWindow: View {
             }
         }
         .frame(minWidth: 700, minHeight: 400)
-        .navigationTitle("\(logID.pod) — \(logID.container)")
+        .navigationTitle("\(logID.pod) (\(logID.container))")
         .background(WindowLife(shown: { state.windowShown() }, closed: { state.windowClosed() }))
     }
 
@@ -281,7 +281,9 @@ struct LogStreamWindow: View {
             follow: $followTail,
             jumpToken: jumpToken
         )
-        .background(Color.black.opacity(0.3))
+        // Darker than the window in the dark, lighter in the light. It was dark in
+        // both, and red on that grey could not be read.
+        .background(scheme == .dark ? Color.black.opacity(0.3) : Color.white.opacity(0.5))
     }
 
     // MARK: - Status bar
@@ -301,7 +303,7 @@ struct LogStreamWindow: View {
             Rectangle().fill(.quaternary).frame(width: 1, height: 12)
 
             // Line count
-            Text(verbatim: "\(state.filteredLines.count) lines")
+            Text(verbatim: state.filteredLines.count == 1 ? "1 line" : "\(state.filteredLines.count) lines")
                 .font(.system(size: 10.5, design: .monospaced))
                 .foregroundStyle(Theme.text2)
                 .fixedSize()
@@ -556,15 +558,16 @@ struct SelectableLogView: NSViewRepresentable {
         ]
         let errorAttrs: [NSAttributedString.Key: Any] = [
             .font: monoFont,
-            .foregroundColor: NSColor.systemRed
+            .foregroundColor: NSColor(Theme.bad)
         ]
         let warnAttrs: [NSAttributedString.Key: Any] = [
             .font: monoFont,
-            .foregroundColor: NSColor.systemOrange
+            .foregroundColor: NSColor(Theme.warn)
         ]
         let highlightAttrs: [NSAttributedString.Key: Any] = [
             .font: NSFont.monospacedSystemFont(ofSize: 11, weight: .bold),
-            .foregroundColor: NSColor.systemYellow,
+            .foregroundColor: NSColor.textColor,
+            .backgroundColor: NSColor.systemYellow.withAlphaComponent(0.4),
             .underlineStyle: NSUnderlineStyle.single.rawValue
         ]
 

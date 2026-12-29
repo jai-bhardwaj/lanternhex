@@ -294,7 +294,7 @@ struct DeploymentDetailView: View {
                 Spacer(minLength: 0)
             }
 
-            Text("Steppers count from the number shown, never a stale cluster read. Scaling up by 5 or more, and any scale to zero, confirm first (any change on production). Ceiling \(Self.maxReplicas).")
+            Text("Asks first when you stop it, add 5 or more, or change anything in production. At most \(Self.maxReplicas).")
                 .font(.system(size: 11))
                 .foregroundStyle(Theme.text3)
                 .fixedSize(horizontal: false, vertical: true)

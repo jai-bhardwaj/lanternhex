@@ -17,7 +17,11 @@ private let podColors: [NSColor] = [
     .systemCyan, .systemMint, .systemPink, .systemPurple,
     .systemYellow, .systemTeal, .systemIndigo, .systemOrange,
     .systemGreen, .systemBlue
-]
+].map { base in
+    // Cyan or yellow on the light window can't be read, so there each is mixed
+    // with black.
+    NSColor(name: nil) { $0.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? base : base.blended(withFraction: 0.6, of: .black) ?? base }
+}
 
 @MainActor
 @Observable
@@ -70,12 +74,13 @@ final class LogStreamState {
 
         var color: Color {
             switch self {
-            case .error: return .red
-            case .warn: return .orange
-            case .info: return .blue
-            case .debug: return .green
-            case .trace: return .gray
-            case .other: return .secondary
+            // The app's own, which are dark enough on the light window too.
+            // Green stays for "well", so debug isn't green.
+            case .error: return Theme.bad
+            case .warn: return Theme.warn
+            case .info: return Theme.cpu
+            case .debug: return Theme.memory
+            case .trace, .other: return Theme.text2
             }
         }
     }

@@ -213,7 +213,7 @@ struct YAMLCodeEditor: NSViewRepresentable {
 enum YAMLColors {
     static let font = NSFont.monospacedSystemFont(ofSize: 12.5, weight: .regular)
     static var plain: NSColor { NSColor(Theme.text2) }
-    static var key: NSColor { NSColor(Theme.accent) }
+    static var key: NSColor { NSColor(Theme.cpu) }
     static var quoted: NSColor { NSColor(Theme.warn) }
     static var comment: NSColor { NSColor(Theme.text3) }
 

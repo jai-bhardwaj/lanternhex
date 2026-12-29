@@ -132,7 +132,7 @@ struct PodRow: View {
     private var readyColor: Color {
         // A finished job pod has 0 ready containers by design.
         if pod.phase == "Succeeded" || pod.totalCount == 0 { return Theme.text3 }
-        return pod.readyCount == pod.totalCount ? Theme.ok : Theme.warn
+        return pod.readyCount == pod.totalCount ? Theme.ok : pod.readyCount == 0 && pod.isRestartLooping ? Theme.bad : Theme.warn
     }
 
     private func spoken(_ live: PodMetrics?, cpuShare: String?, memoryShare: String?) -> String {

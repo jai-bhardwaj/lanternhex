@@ -160,7 +160,7 @@ enum YAMLHighlighter {
         let rest = String(line[line.index(after: colon)...])
 
         var key = AttributedString(keyPart)
-        key.foregroundColor = Theme.accent
+        key.foregroundColor = Theme.cpu
 
         var value = AttributedString(rest)
         // Quoted scalars read as data; everything else is ordinary text.

@@ -54,7 +54,7 @@ let tourSteps: [TourStep] = [
              body: "Workloads, network and config each keep their own place, and the counts follow whatever scope you're in."),
     TourStep(spot: .namespaceScope,
              title: "One namespace, or all of them",
-             body: "This menu sets your scope. Everything downstream — lists, counts, events, the health ring — follows it.",
+             body: "This menu sets your scope. The lists, their counts and the events follow it. The Overview always shows every namespace.",
              opensNamespaceMenu: true),
     TourStep(spot: .search,
              title: "Jump straight to anything",
@@ -68,6 +68,23 @@ let tourSteps: [TourStep] = [
              body: "This is the cluster switcher (⌃⌘K, or the cluster pill in the toolbar). Pick a cluster to move this window, or ⌘N to open another cluster in a window of its own.",
              opensClusterSwitcher: true),
 ]
+
+/// The whole window but for one rounded place.
+private struct ScrimWithHole: Shape {
+    var hole: CGRect
+    var animatableData: CGRect.AnimatableData {
+        get { hole.animatableData }
+        set { hole.animatableData = newValue }
+    }
+
+    func path(in rect: CGRect) -> Path {
+        var path = Path(rect)
+        if hole.width > 0, hole.height > 0 {
+            path.addRoundedRect(in: hole, cornerSize: CGSize(width: 14, height: 14), style: .continuous)
+        }
+        return path
+    }
+}
 
 /// The overlay itself. Sits above the app, dims everything except the control
 /// it is talking about, and moves between stops in one continuous motion.
@@ -127,17 +144,9 @@ struct GuidedTourView: View {
         ZStack(alignment: .topLeading) {
             if let current {
                 // The scrim, with the spotlight punched out of it.
-                Rectangle()
-                    .fill(.black.opacity(0.55))
-                    .overlay(alignment: .topLeading) {
-                        if let rect {
-                            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                .frame(width: rect.width, height: rect.height)
-                                .offset(x: rect.minX, y: rect.minY)
-                                .blendMode(.destinationOut)
-                        }
-                    }
-                    .compositingGroup()
+                ScrimWithHole(hole: rect ?? .zero)
+                    .fill(.black.opacity(0.55), style: FillStyle(eoFill: true))
+                    .contentShape(Rectangle())
                     .ignoresSafeArea()
                     .onTapGesture { advance(1) }
 

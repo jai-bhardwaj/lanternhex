@@ -55,7 +55,7 @@ struct CronJobRow: View {
     }
 
     private var status: (text: String, color: Color) {
-        if cronJob.suspended { return ("Suspended", Theme.warn) }
+        if cronJob.suspended { return ("Suspended", Theme.text2) }
         if cronJob.active > 0 { return ("Running", accent) }
         return cronJob.lastRunSucceeded ? ("Idle", Theme.ok) : ("Failed", Theme.bad)
     }
@@ -73,7 +73,7 @@ struct CronJobDetailView: View {
         if let cj = state.selectedCronJob {
             VStack(spacing: 0) {
                 DetailHeader(type: "cronjobs", namespace: cj.namespace, name: cj.name) {
-                    if cj.suspended { StatusPill(text: "Suspended", color: Theme.warn) }
+                    if cj.suspended { StatusPill(text: "Suspended", color: Theme.text2) }
                 } actions: {
                     headerActions(cj)
                 }
@@ -118,7 +118,11 @@ struct CronJobDetailView: View {
 
     private func statGrid(_ cj: K8sCronJob) -> some View {
         VStack(spacing: 10) {
-        StatCard(label: "Schedule", value: cj.schedule, mono: true, wraps: true)
+        if let words = K8sCronJob.inWords(cj.schedule) {
+            StatCard(label: "Schedule", value: words, suffix: "   \(cj.schedule)", wraps: true)
+        } else {
+            StatCard(label: "Schedule", value: cj.schedule, mono: true, wraps: true)
+        }
         StatGrid {
             StatCard(label: "Last run", value: cj.lastRun,
                      valueColor: cj.lastRunSucceeded ? nil : Theme.bad)
@@ -180,8 +184,8 @@ struct CronJobDetailView: View {
 
     private func scheduleNote(_ cj: K8sCronJob) -> some View {
         Text(cj.suspended
-             ? "Suspended — scheduled runs are skipped until you resume. Anything already running finishes normally."
-             : "Run now starts a job outside the schedule; the scheduled runs are unaffected.")
+             ? "Suspended: no scheduled run starts until you resume. What is running now finishes."
+             : "Run now starts one extra job. The schedule stays as it is.")
             .font(.system(size: 11))
             .foregroundStyle(Theme.text3)
     }
