@@ -10,6 +10,11 @@ on:
         description: "Only the tests that match this (swift test --filter). Empty runs everything."
         required: false
         default: ""
+      app:
+        description: "Only make an app to try by hand, LanternhexPreview. Publishes nothing."
+        type: boolean
+        required: false
+        default: false
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -18,6 +23,7 @@ concurrency:
 jobs:
   build-and-test:
     name: Build & test (macOS)
+    if: ${{ !inputs.app }}
     runs-on: macos-15
     defaults:
       run:
@@ -89,7 +95,7 @@ jobs:
 
   release-integrity:
     name: Release manifest integrity
-    if: ${{ !inputs.filter }}
+    if: ${{ !inputs.filter && !inputs.app }}
     runs-on: macos-15
 
     steps:
@@ -129,7 +135,7 @@ jobs:
 
   lint-scripts:
     name: Shell scripts
-    if: ${{ !inputs.filter }}
+    if: ${{ !inputs.filter && !inputs.app }}
     runs-on: ubuntu-latest
 
     steps:
@@ -140,3 +146,63 @@ jobs:
           sudo apt-get update -qq && sudo apt-get install -y shellcheck
           shellcheck --severity=warning release/install.sh macos/release/publish.sh macos/scripts/tls-lab.sh macos/scripts/update-lab.sh \
             macos/release/render-cask.sh
+
+  # An app for trying a branch by hand. Its own name and bundle id keep it apart
+  # from an installed Lanternhex: both can be open, and neither sees the other's
+  # settings. Nothing is tagged, released or offered as an update.
+  preview-app:
+    name: App to try
+    if: ${{ inputs.app }}
+    runs-on: macos-15
+    defaults:
+      run:
+        working-directory: macos
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build for Apple silicon and Intel
+        run: |
+          swift build -c release --arch arm64
+          swift build -c release --arch x86_64
+
+      - name: Make the app
+        run: |
+          set -euo pipefail
+          APP="$RUNNER_TEMP/out/LanternhexPreview.app"
+          VERSION="$(sed -n 's/.*static let version = "\(.*\)".*/\1/p' Sources/K8Secret/AppConstants.swift)"
+          mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
+          sed -e "s/__VERSION__/$VERSION/g" -e "s/__NAME__/LanternhexPreview/g" \
+            release/Info.plist.template > "$APP/Contents/Info.plist"
+          plutil -replace CFBundleIdentifier -string com.sujalsharma.k8secret.preview "$APP/Contents/Info.plist"
+          lipo -create .build/arm64-apple-macosx/release/K8Secret .build/x86_64-apple-macosx/release/K8Secret \
+            -output "$APP/Contents/MacOS/k8secret"
+          chmod +x "$APP/Contents/MacOS/k8secret"
+          cp release/AppIcon.icns "$APP/Contents/Resources/"
+          xattr -cr "$APP"
+          codesign --force --sign - "$APP"
+          codesign --verify --strict "$APP"
+          lipo -info "$APP/Contents/MacOS/k8secret"
+
+      - name: Open it and see that it stays open
+        run: |
+          open "$RUNNER_TEMP/out/LanternhexPreview.app"
+          sleep 20
+          screencapture -x "$RUNNER_TEMP/out/opened.png" || true
+          pgrep -x k8secret || { echo "::error::the app did not stay open"; exit 1; }
+          pkill -x k8secret
+
+      - name: Pack it
+        run: |
+          cd "$RUNNER_TEMP/out"
+          ditto -c -k --keepParent LanternhexPreview.app LanternhexPreview.zip
+          rm -rf LanternhexPreview.app
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: app
+          path: |
+            ${{ runner.temp }}/out/LanternhexPreview.zip
+            ${{ runner.temp }}/out/opened.png
+          retention-days: 7
