@@ -15,21 +15,20 @@ on:
         type: boolean
         required: false
         default: false
-      intel:
-        description: "Test on an Intel Mac, for when GitHub has no free Apple silicon Mac."
-        type: boolean
+      mac:
+        description: "The Mac to test on. macos-15-intel and macos-26 can be free when macos-15 is booked out; Intel can't draw the lanterns."
         required: false
-        default: false
+        default: "macos-15"
 
 concurrency:
-  group: ci-${{ github.ref }}-${{ inputs.app }}
+  group: ci-${{ github.ref }}-${{ inputs.app }}-${{ inputs.mac }}
   cancel-in-progress: true
 
 jobs:
   build-and-test:
     name: Build & test (macOS)
     if: ${{ !inputs.app }}
-    runs-on: ${{ inputs.intel && 'macos-15-intel' || 'macos-15' }}
+    runs-on: ${{ inputs.mac || 'macos-15' }}
     defaults:
       run:
         working-directory: macos
