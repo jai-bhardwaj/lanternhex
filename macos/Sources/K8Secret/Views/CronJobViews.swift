@@ -119,7 +119,7 @@ struct CronJobDetailView: View {
     private func statGrid(_ cj: K8sCronJob) -> some View {
         VStack(spacing: 10) {
         if let words = K8sCronJob.inWords(cj.schedule) {
-            StatCard(label: "Schedule", value: words, suffix: "   \(cj.schedule)", wraps: true)
+            StatCard(label: "Schedule", value: words, suffix: "   \(cj.schedule) (\(cj.timeZone ?? "UTC"))", wraps: true)
         } else {
             StatCard(label: "Schedule", value: cj.schedule, mono: true, wraps: true)
         }
@@ -128,7 +128,7 @@ struct CronJobDetailView: View {
                      valueColor: cj.lastRunSucceeded ? nil : Theme.bad)
             // The zone is said when it is our assumption, not the cluster's word.
             StatCard(label: "Next run", value: cj.nextRunLabel,
-                     suffix: cj.timeZone == nil && cj.nextRunLabel != "—" ? " UTC" : nil, mono: true)
+                     suffix: cj.timeZone == nil && cj.nextRunLabel != "—" ? " UTC" : nil)
                 .tip(cj.timeZone.map { "The schedule is in \($0) time" }
                      ?? "The cron job names no time zone, so its schedule is read as UTC")
             StatCard(label: "Active now", value: "\(cj.active)")

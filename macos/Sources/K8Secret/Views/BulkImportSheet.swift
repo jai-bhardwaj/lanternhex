@@ -79,7 +79,7 @@ struct BulkImportSheet: View {
             // with its content, so an area that came with the first paste
             // pushed the buttons out of the window.
             VStack(alignment: .leading, spacing: 4) {
-                Text(verbatim: parsedPairs.isEmpty ? "PREVIEW" : "PREVIEW (\(parsedPairs.count) keys)")
+                Text(verbatim: parsedPairs.isEmpty ? "Preview" : "Preview of \(parsedPairs.count) key\(parsedPairs.count == 1 ? "" : "s")")
                     .font(.system(size: 11, weight: .bold))
                     .foregroundStyle(Theme.text2)
 
@@ -94,7 +94,7 @@ struct BulkImportSheet: View {
                 Button("Cancel") { dismiss() }
                     .buttonStyle(Theme.SoftPill())
                     .keyboardShortcut(.cancelAction)
-                Button("Import \(parsedPairs.count) Key\(parsedPairs.count == 1 ? "" : "s")") {
+                Button(parsedPairs.isEmpty ? "Import" : "Import \(parsedPairs.count) Key\(parsedPairs.count == 1 ? "" : "s")") {
                     state.bulkImport(pairs: parsedPairs, replace: mode == .replace)
                     dismiss()
                 }
@@ -128,7 +128,7 @@ struct BulkImportSheet: View {
     }
 
     private var modeHint: some View {
-        Text(mode == .merge ? "Add/overwrite existing keys" : "Replace all keys")
+        Text(mode == .merge ? "Keeps your other keys" : "Removes your other keys")
             .font(.system(size: 11))
             .foregroundStyle(Theme.text2)
             .fixedSize()
