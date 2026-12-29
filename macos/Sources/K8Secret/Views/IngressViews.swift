@@ -154,7 +154,7 @@ struct IngressDetailView: View {
                 .padding(.vertical, 7)
             }
             if ing.rules.isEmpty {
-                Text("No rules — this ingress routes nothing.")
+                Text("No rules, so this ingress routes nothing.")
                     .font(.system(size: 11))
                     .foregroundStyle(Theme.warn)
                     .frame(maxWidth: .infinity, alignment: .leading)

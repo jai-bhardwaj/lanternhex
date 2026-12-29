@@ -89,6 +89,35 @@ final class LogBufferTests: XCTestCase {
         XCTAssertNil(s.levelCounts[.debug])
     }
 
+    func testPauseHoldsLinesAndResumeShowsEachOnce() {
+        let s = makeState()
+        s.isStreaming = true
+        s.appendLine("INFO 1")
+        s.pause()
+        s.appendLine("INFO 2")
+        s.appendLine("ERROR 3")
+        XCTAssertEqual(s.lines.map(\.text), ["INFO 1"])
+        XCTAssertEqual(s.heldCount, 2)
+        XCTAssertNil(s.levelCounts[.error])
+        s.resume()
+        s.appendLine("INFO 4")
+        XCTAssertEqual(s.lines.map(\.text), ["INFO 1", "INFO 2", "ERROR 3", "INFO 4"])
+        XCTAssertEqual(s.heldCount, 0)
+        XCTAssertTrue(s.isStreaming)
+    }
+
+    func testALongPauseKeepsTheNewestLinesAndSaysWhatItDropped() {
+        let s = makeState()
+        s.isStreaming = true
+        s.pause()
+        for i in 0..<12_000 { s.appendLine("INFO \(i)") }
+        let waiting = s.heldCount
+        s.resume()
+        XCTAssertEqual(s.lines.last?.text, "INFO 11999")
+        XCTAssertEqual(s.droppedLines + s.lines.count, 12_000)
+        XCTAssertGreaterThanOrEqual(waiting, 10_000)
+    }
+
     func testTracksActivePodsWithoutRescanning() {
         let s = makeState()
         s.appendLine("a", podName: "pod-b")

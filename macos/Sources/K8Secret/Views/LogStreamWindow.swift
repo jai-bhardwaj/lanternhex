@@ -70,7 +70,7 @@ struct LogStreamWindow: View {
                 Image(systemName: "magnifyingglass")
                     .font(.system(size: 11))
                     .foregroundStyle(Theme.text3)
-                TextField("Search logs...", text: Binding(
+                TextField("Search logs", text: Binding(
                     get: { state.search },
                     set: { state.search = $0 }
                 ))
@@ -167,28 +167,52 @@ struct LogStreamWindow: View {
                     .font(.system(size: 12))
             }
             .buttonStyle(.plain)
-            .tip("Clear logs")
-            .accessibilityLabel("Clear logs")
+            .tip("Clear this window. The pod keeps its logs.")
+            .accessibilityLabel("Clear this window")
 
-            // Stream toggle
-            Button {
-                if state.isStreaming {
-                    state.stop()
-                } else {
-                    Task { await state.start() }
-                }
-            } label: {
-                Image(systemName: state.isStreaming ? "pause.fill" : "play.fill")
-                    .font(.system(size: 12))
-                    .foregroundStyle(state.isStreaming ? Theme.warn : Theme.ok)
-            }
-            .buttonStyle(.plain)
-            .tip(state.isStreaming ? "Pause stream" : "Resume stream")
-            .accessibilityLabel(state.isStreaming ? "Pause stream" : "Resume stream")
+            streamButton
         }
         .padding(.horizontal, 12)
         .frame(height: 40)
         .background(Theme.inset)
+    }
+
+    /// In words: a bare pause icon did not say what it would pause.
+    private var streamButton: some View {
+        let (title, icon, tip) = !state.isStreaming
+            ? ("Reload", "arrow.clockwise", "Read the newest lines and follow them again")
+            : state.isPaused
+                ? ("Resume", "play.fill", "Show the lines that came in while paused, then go on")
+                : ("Pause", "pause.fill", "Hold new lines back while you read. None are lost.")
+        return Button {
+            if !state.isStreaming {
+                Task { await state.readAgain() }
+            } else if state.isPaused {
+                state.resume()
+            } else {
+                state.pause()
+            }
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: icon).font(.system(size: 10))
+                Text(title).font(.system(size: 11, weight: .medium))
+            }
+            .foregroundStyle(Theme.text)
+            .fixedSize()
+            .frame(width: 68, height: 22)
+            .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 6))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .tip(tip)
+        .accessibilityLabel(title)
+        .rowPart("log stream")
+    }
+
+    private var streamStatus: (text: String, color: Color) {
+        if !state.isStreaming { return ("Ended", Theme.text3) }
+        guard state.isPaused else { return ("Live", Theme.ok) }
+        return (state.heldCount == 0 ? "Paused" : "Paused, \(state.heldCount) new", Theme.warn)
     }
 
     // MARK: - Level filters
@@ -267,9 +291,9 @@ struct LogStreamWindow: View {
             // Stream status
             HStack(spacing: 5) {
                 Circle()
-                    .fill(state.isStreaming ? Theme.ok : Theme.bad)
+                    .fill(streamStatus.color)
                     .frame(width: 6, height: 6)
-                Text(state.isStreaming ? "Streaming" : "Paused")
+                Text(verbatim: streamStatus.text)
                     .font(.system(size: 10.5, weight: .medium, design: .monospaced))
             }
             .fixedSize()
@@ -411,10 +435,13 @@ struct SelectableLogView: NSViewRepresentable {
 
         // Only rebuild text if lines changed
         let newCount = lines.count
-        if newCount != context.coordinator.lastLineCount || search != context.coordinator.lastSearch {
+        // Not the count alone: another level can have just as many lines.
+        let ends = [lines.first?.id, lines.last?.id]
+        if newCount != context.coordinator.lastLineCount || ends != context.coordinator.lastEnds || search != context.coordinator.lastSearch {
             let attributed = buildAttributedString()
             textView.textStorage?.setAttributedString(attributed)
             context.coordinator.lastLineCount = newCount
+            context.coordinator.lastEnds = ends
             context.coordinator.lastSearch = search
 
             if follow { context.coordinator.scrollToEnd() }
@@ -434,6 +461,7 @@ struct SelectableLogView: NSViewRepresentable {
     final class Coordinator {
         var textView: NSTextView?
         var lastLineCount = 0
+        var lastEnds: [Int?] = [nil, nil]
         var lastLines: [String] = []
         var staysAtEnd = false
         var lastSearch = ""

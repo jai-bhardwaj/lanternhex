@@ -69,7 +69,7 @@ struct LauncherView: View {
                                 .foregroundStyle(Theme.text3)
                         }
                     }
-                    Text("Every window is one cluster — its color follows it everywhere.")
+                    Text("Every window is one cluster, in that cluster’s color.")
                         .font(.system(size: 12.5))
                         .foregroundStyle(Theme.text2)
                 }

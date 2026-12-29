@@ -102,10 +102,10 @@ struct PodRow: View {
                       icon: "arrow.clockwise", color: pod.restarts > 5 ? Theme.bad : Theme.warn,
                       width: ListMetrics.restarts, hint: pod.restarts > 999 ? "\(pod.restarts) restarts" : "")
             RowNumber(part: "cpu", text: live.map { PodMetrics.cpuRowText($0.cpuMillis) } ?? "", icon: "cpu",
-                      color: Theme.cpu, width: ListMetrics.cpu,
+                      color: Theme.text2, width: ListMetrics.cpu,
                       hint: [live.map { PodMetrics.cpuExactText($0.cpuMillis) }, cpuShare].compactMap { $0 }.joined(separator: ", "))
             RowNumber(part: "memory", text: live?.totalMemory ?? "", icon: "memorychip",
-                      color: Theme.memory, width: ListMetrics.memory,
+                      color: Theme.text2, width: ListMetrics.memory,
                       hint: [live.map { PodMetrics.memoryExactText($0.memoryKi) }, memoryShare].compactMap { $0 }.joined(separator: ", "))
         }
     }

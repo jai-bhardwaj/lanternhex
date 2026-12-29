@@ -47,12 +47,12 @@ struct SettingsView: View {
         VStack(alignment: .leading, spacing: 16) {
             // Cluster color — paints the whole canvas.
             VStack(alignment: .leading, spacing: 6) {
-                Text("Cluster color — \(state.context)")
+                Text("Cluster color for \(state.context)")
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(Theme.text)
                     .lineLimit(1)
                     .truncationMode(.middle)
-                Text("Paints this whole window's canvas — rose for prod means prod is unmistakable from across the room. Saved per context.")
+                Text("Colors this whole window, so that production never looks like a test cluster. Saved for each cluster.")
                     .font(.system(size: 11.5))
                     .foregroundStyle(Theme.text2)
                     .fixedSize(horizontal: false, vertical: true)
@@ -109,7 +109,7 @@ struct SettingsView: View {
                     Text("Feedback")
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(Theme.text)
-                    Text("Opens a prefilled GitHub issue — bugs, ideas, anything.")
+                    Text("Opens a filled-in GitHub issue for a bug or an idea.")
                         .font(.system(size: 11.5))
                         .foregroundStyle(Theme.text2)
                 }
@@ -123,7 +123,7 @@ struct SettingsView: View {
                     Text("Guide")
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(Theme.text)
-                    Text("Five stops over the real window — the rail, scope, search, secrets and clusters.")
+                    Text("Five stops in the real window: sidebar, namespaces, search, secrets and clusters.")
                         .font(.system(size: 11.5))
                         .foregroundStyle(Theme.text2)
                         .fixedSize(horizontal: false, vertical: true)

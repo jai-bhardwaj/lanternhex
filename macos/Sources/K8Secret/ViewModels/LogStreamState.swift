@@ -26,7 +26,14 @@ final class LogStreamState {
     private(set) var lines: [LogLine] = []
     var search: String = ""
     var levelFilter: LogLevel? = nil
+    /// Connected and reading, also while the window is paused.
     var isStreaming = false
+    /// Paused: the pods are still read, and what they write waits in `held`,
+    /// so that Resume neither repeats a line nor loses one.
+    private(set) var isPaused = false
+    private(set) var heldCount = 0
+    private var held: [(raw: String, podName: String?)] = []
+    private var openStreams = 0
     var wrapLines = true
     var error: String?
 
@@ -115,13 +122,35 @@ final class LogStreamState {
     }
 
     func windowClosed() {
-        if isStreaming { readsWhenShown = true }
+        if isStreaming, !isPaused { readsWhenShown = true }
         stop()
+    }
+
+    func pause() {
+        guard isStreaming else { return }
+        isPaused = true
+    }
+
+    func resume() {
+        isPaused = false
+        let waiting = held
+        held.removeAll()
+        heldCount = 0
+        for line in waiting { appendLine(line.raw, podName: line.podName) }
+    }
+
+    /// After the stream ended or the window was closed while paused: the newest
+    /// lines come again, so the old ones go first.
+    func readAgain() async {
+        guard !isStreaming else { return }
+        clear()
+        await start()
     }
 
     func start() async {
         guard !isStreaming else { return }
         isStreaming = true
+        isPaused = false
         error = nil
         turn += 1
         let mine = turn
@@ -140,6 +169,7 @@ final class LogStreamState {
         if id.isMultiPod {
             // Multi-pod streaming (deployment-level)
             let pods = id.podNames
+            openStreams = pods.count
             for (i, podName) in pods.enumerated() {
                 podColorMap[podName] = podColors[i % podColors.count]
                 let task = Task { [weak self] in
@@ -163,6 +193,11 @@ final class LogStreamState {
                             }
                         }
                     }
+                    await MainActor.run {
+                        guard mine == self.turn else { return }
+                        self.openStreams -= 1
+                        if self.openStreams == 0 { self.ended() }
+                    }
                 }
                 streamTasks.append(task)
             }
@@ -182,19 +217,26 @@ final class LogStreamState {
                         }
                     }
                     await MainActor.run {
-                        self.isStreaming = false
+                        if mine == self.turn { self.ended() }
                     }
                 } catch {
                     if !Task.isCancelled {
                         await MainActor.run {
+                            guard mine == self.turn else { return }
                             self.error = error.localizedDescription
-                            self.isStreaming = false
+                            self.ended()
                         }
                     }
                 }
             }
             streamTasks.append(task)
         }
+    }
+
+    /// The pod stopped writing. What waited is shown: nothing more will come.
+    private func ended() {
+        isStreaming = false
+        resume()
     }
 
     func stop() {
@@ -212,10 +254,22 @@ final class LogStreamState {
         activePods.removeAll()
         lineCounter = 0
         droppedLines = 0
+        held.removeAll()
+        heldCount = 0
     }
 
     /// Non-private so buffer accounting can be tested without a live stream.
     func appendLine(_ raw: String, podName: String? = nil) {
+        if isPaused {
+            held.append((raw, podName))
+            if held.count > Self.maxLines + Self.trimBatch {
+                let excess = held.count - Self.maxLines
+                held.removeFirst(excess)
+                droppedLines += excess
+            }
+            heldCount = held.count
+            return
+        }
         lineCounter += 1
         let (ts, text) = parseTimestamp(raw)
         let level = detectLevel(text)

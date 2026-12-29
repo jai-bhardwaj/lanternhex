@@ -114,6 +114,27 @@ final class LogsAndWindowsTests: FakeClusterTestCase {
         XCTAssertFalse(logs.isStreaming)
     }
 
+    func testPauseKeepsTheStreamAndResumeReadsNothingTwice() async throws {
+        let logs = try tail()
+        logs.windowShown()
+        try await eventually("a stream") { self.cluster.openLogStreams == 1 && logs.lines.count == 1 }
+        logs.pause()
+        logs.resume()
+        try await Task.sleep(for: .milliseconds(400))
+        XCTAssertEqual(reads, 1)
+        XCTAssertEqual(logs.lines.count, 1)
+
+        logs.pause()
+        logs.windowClosed()     // nobody looks: the stream ends
+        try await eventually("no stream") { self.cluster.openLogStreams == 0 }
+        logs.windowShown()
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertEqual(reads, 1, "paused stays paused")
+        await logs.readAgain()
+        try await eventually("read again") { self.cluster.openLogStreams == 1 && logs.lines.count == 1 && !logs.isPaused }
+        logs.windowClosed()
+    }
+
     func testLiveTailClosedWhileItConnectsOpensNoStream() async throws {
         let logs = try tail()
         cluster.freeze()

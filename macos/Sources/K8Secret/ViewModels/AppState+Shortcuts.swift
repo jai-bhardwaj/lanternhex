@@ -4,7 +4,7 @@ import Foundation
 /// nobody types and no panel is open.
 enum LetterShortcut {
     static let letters: [(key: Character, does: String)] = [
-        ("o", "Overview tab"), ("l", "Logs, or the live tail of a deployment"), ("e", "Events"), ("h", "Rollout history"), ("y", "YAML"),
+        ("o", "Overview tab"), ("l", "Logs, or the live logs of a deployment"), ("e", "Events"), ("h", "Rollout history"), ("y", "YAML"),
         ("c", "Copy the kubectl command"), ("r", "Restart a deployment"), ("s", "Open a shell in a pod"), ("f", "Forward a service's port"),
     ]
 

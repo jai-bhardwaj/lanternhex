@@ -150,15 +150,15 @@ struct DeploymentDetailView: View {
         }
         .buttonStyle(Theme.SoftPill())
         .tip("Refresh (⌘R)")
-        Button("Restart") { state.requestRestart(dep) }
+        Button("Restart…") { state.requestRestart(dep) }
             .buttonStyle(Theme.SoftPill())
             .disabled(state.clusterUnreachable)
             .tip("Rolling restart: replaces every pod, one batch at a time")
         if dep.replicas > 0 {
-            Button("Stop") { state.requestScale(dep, to: 0) }
+            Button("Stop…") { state.requestScale(dep, to: 0) }
                 .buttonStyle(Theme.DangerPill())
                 .disabled(state.scaling || state.clusterUnreachable)
-                .tip("Scale to 0 — stops every pod for this deployment")
+                .tip("Scales it to 0, which stops every pod of this deployment")
         }
         liveTailButton(dep)
     }
@@ -169,7 +169,7 @@ struct DeploymentDetailView: View {
                 if let id = await state.liveTail(of: dep) { openWindow(id: "log-stream", value: id) }
             }
         } label: {
-            Label("Live tail", systemImage: "play.circle")
+            Label("Live logs", systemImage: "text.alignleft")
         }
         .buttonStyle(Theme.SoftPill())
         .tip("Stream logs from every pod of \(dep.name) in a new window")
@@ -191,10 +191,10 @@ struct DeploymentDetailView: View {
     private func statTiles(_ dep: K8sDeployment) -> some View {
         StatGrid {
             StatCard(label: "Ready", value: "\(dep.readyReplicas)", suffix: " / \(dep.replicas)",
-                     valueColor: dep.readyReplicas < dep.replicas ? Theme.warn : nil)
+                     valueColor: dep.readyReplicas < dep.replicas ? (dep.readyReplicas == 0 ? statusInfo(dep).1 : Theme.warn) : nil)
             let agg = state.aggregateMetrics(of: dep)
-            StatCard(label: "CPU", value: agg?.cpu ?? "—", mono: true, valueColor: agg == nil ? nil : Theme.cpu)
-            StatCard(label: "Memory", value: agg?.mem ?? "—", mono: true, valueColor: agg == nil ? nil : Theme.memory)
+            StatCard(label: "CPU", value: agg?.cpu ?? "—", mono: true)
+            StatCard(label: "Memory", value: agg?.mem ?? "—", mono: true)
             StatCard(label: "Age", value: dep.age, mono: true)
         }
     }
@@ -459,9 +459,9 @@ struct DeploymentDetailView: View {
     private func statusInfo(_ dep: K8sDeployment) -> (String, Color) {
         switch state.status(of: dep) {
         case .running: return ("Running", Theme.ok)
-        case .updating: return ("Updating", Theme.warn)
+        case .updating: return ("Rolling out", Theme.warn)
         case .failed: return ("Rollout failed", Theme.bad)
-        case .scaled: return ("Scaled to 0", Theme.cpu)
+        case .scaled: return ("Stopped", Theme.text2)
         case .crashLooping: return ("Crash-looping", Theme.bad)
         case .degraded: return ("Degraded", Theme.bad)
         }

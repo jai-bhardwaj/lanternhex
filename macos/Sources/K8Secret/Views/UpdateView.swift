@@ -13,7 +13,7 @@ struct UpdateBannerView: View {
                         .foregroundStyle(Theme.cpu)
 
                     VStack(alignment: .leading, spacing: 1) {
-                        Text("Update Available — v\(release.version)")
+                        Text("Update available: v\(release.version)")
                             .font(.system(size: 15, weight: .semibold))
                             .lineLimit(1)
 
@@ -114,7 +114,7 @@ struct UpdateSheetView: View {
     var body: some View {
         VStack(spacing: 16) {
             if checker.checking {
-                ProgressView("Checking for updates...")
+                ProgressView("Checking for updates…")
                     .padding(40)
             } else if let release = checker.latestRelease, checker.updateAvailable {
                 VStack(spacing: 12) {
@@ -168,7 +168,7 @@ struct UpdateSheetView: View {
                         .font(.system(size: 36))
                         .foregroundStyle(Theme.ok)
 
-                    Text("You're up to date!")
+                    Text("You're up to date")
                         .font(.system(size: 15, weight: .semibold))
 
                     Text("\(AppConstants.appName) v\(AppConstants.version) is the latest version.")

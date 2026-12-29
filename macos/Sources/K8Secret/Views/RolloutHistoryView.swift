@@ -71,7 +71,7 @@ struct RolloutHistoryView: View {
                             .font(.system(size: 12))
                             .foregroundStyle(Theme.text2)
                         if i == 0 {
-                            StatusPill(text: "Current", color: rollout.readyReplicas < rollout.replicas ? Theme.warn : Theme.ok)
+                            StatusPill(text: "Current", color: rollout.readyReplicas < rollout.replicas ? (rollout.readyReplicas == 0 ? Theme.bad : Theme.warn) : Theme.ok)
                         }
                     }
                     if let before {

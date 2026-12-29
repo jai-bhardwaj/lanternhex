@@ -37,7 +37,7 @@ final class PicturesTests: FakeClusterTestCase {
         init(state: AppState, window: NSWindow, meter: RowPartMeter) { self.state = state; self.window = window; self.meter = meter }
     }
 
-    private func stage(_ width: CGFloat, _ height: CGFloat, dark: Bool, context: String = "lab", _ state: AppState? = nil) -> Stage {
+    private func stage(_ width: CGFloat, _ height: CGFloat, dark: Bool, context: String = "lab", _ state: AppState? = nil, showing root: AnyView = AnyView(ContentView())) -> Stage {
         let state = state ?? AppState(initialContext: context), meter = RowPartMeter()
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: width, height: height),
                               styleMask: [.titled, .closable, .resizable, .miniaturizable, .fullSizeContentView], backing: .buffered, defer: false)
@@ -45,8 +45,8 @@ final class PicturesTests: FakeClusterTestCase {
         window.titlebarAppearsTransparent = true
         window.titleVisibility = .hidden
         window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
-        let host = NSHostingController(rootView: ContentView().environment(state).environment(\.rowPartMeter, meter).tooltipHost()
-            .frame(minWidth: 660, maxWidth: .infinity, minHeight: 400, maxHeight: .infinity))
+        let host = NSHostingController(rootView: root.environment(state).environment(\.rowPartMeter, meter).tooltipHost()
+            .frame(minWidth: 420, maxWidth: .infinity, minHeight: 400, maxHeight: .infinity))
         host.sceneBridgingOptions = .all
         window.contentViewController = host
         window.setContentSize(NSSize(width: width, height: height))
@@ -164,5 +164,82 @@ final class PicturesTests: FakeClusterTestCase {
         try await eventually("lost", within: 20) { state.clusterUnreachable }
         try await draw(s, "23-lost-connection")
         shop.thaw()
+    }
+
+    /// The screens beside the main path: every list, every tab, every panel.
+    func testTheOtherScreens() async throws {
+        let cluster = try fake(DemoShop.answer)
+        try useContexts([("lab", cluster.server, nil), ("shop-production", cluster.server, nil), ("shop-staging", cluster.server, nil)])
+        for dark in [true, false] {
+            let mode = dark ? "dark" : "light"
+            let s = stage(1320, 860, dark: dark), state = s.state
+            defer { close(s) }
+            try await eventually("the overview", within: 20) { state.overviewHealthKnown }
+            await state.show(.events, in: nil)
+            try await draw(s, "30-events-\(mode)", after: 1.5)
+            for (name, kind, space, thing) in [("31-services", ResourceType.services, "shop", "storefront"), ("32-ingresses", .ingresses, "shop", "storefront"),
+                                               ("33-configmaps", .configmaps, "shop", "shop-settings"), ("34-cronjobs", .cronjobs, "shop", "nightly-report")] {
+                await state.show(.resource(kind), in: nil)
+                await state.openResource(kind, space, thing)
+                try await draw(s, "\(name)-\(mode)", after: 1.5)
+            }
+            await state.show(.resource(.deployments), in: nil)
+            await state.openResource(.deployments, "shop", "storefront")
+            try await draw(s, "35-deployment-well-\(mode)", after: 1.5)
+            await state.openResource(.deployments, "shop", "storefront", tab: .yaml)
+            try await draw(s, "36-yaml-\(mode)", after: 1.5)
+            await state.show(.resource(.pods), in: nil)
+            await state.openResource(.pods, "shop", "checkout-12f9c-x2k9p", tab: .logs)
+            try await draw(s, "37-pod-logs-\(mode)", after: 1.5)
+            await state.openResource(.secrets, "shop", "checkout-credentials")
+            try await rest()
+            state.isAddingKey = true
+            try await draw(s, "38-add-key-\(mode)")
+            state.isAddingKey = false
+            state.showBulkImport = true
+            try await draw(s, "39-bulk-import-\(mode)")
+            state.showBulkImport = false
+            state.secretExportOpen = true
+            try await draw(s, "40-export-\(mode)")
+            state.secretExportOpen = false
+            state.settingsOpen = true
+            try await draw(s, "41-settings-\(mode)")
+            state.settingsOpen = false
+            state.clusterSwitcherOpen = true
+            try await draw(s, "42-clusters-\(mode)")
+            state.clusterSwitcherOpen = false
+            await state.show(.overview, in: nil)
+            state.tourStep = 1
+            try await draw(s, "43-tour-\(mode)", after: 1.5)
+            state.tourStep = nil
+        }
+    }
+
+    func testTheOtherWindows() async throws {
+        let cluster = try fake(DemoShop.answer)
+        let names = ["lab", "shop-production", "shop-staging"]
+        try useContexts(names.map { ($0, cluster.server, nil) })
+        for dark in [true, false] {
+            let mode = dark ? "dark" : "light"
+            let id = LogStreamID(context: "lab", namespace: "shop", pod: "storefront-12f9c-x2k9p", container: "app"), logs = LogStreamState(id: id)
+            let live = stage(980, 560, dark: dark, showing: AnyView(LogStreamWindow(logID: id, state: logs)))
+            defer { close(live) }
+            try await draw(live, "50-log-ended-\(mode)", after: 2)
+            logs.isStreaming = true
+            for i in 0..<40 {
+                logs.appendLine("2026-01-01T10:01:\(10 + i)Z " + ["INFO GET /cart 200 in 12 ms", "DEBUG cache hit for catalog", "WARN payments-api answered slowly, 1840 ms", "ERROR connect ECONNREFUSED payments-api.payments:8080"][i % 4])
+            }
+            try await draw(live, "51-log-live-\(mode)")
+            logs.pause()
+            for i in 0..<12 { logs.appendLine("2026-01-01T10:02:\(10 + i)Z INFO GET /cart 200 in 11 ms") }
+            try await draw(live, "52-log-paused-\(mode)")
+            for (name, view, size) in [("53-launcher", AnyView(LauncherView()), NSSize(width: 560, height: 520)),
+                                       ("54-first-run", AnyView(ZStack { Theme.panel; FirstRunView(contexts: names, onPick: { _ in }, onSkip: {}) }), NSSize(width: 760, height: 620)),
+                                       ("55-whats-new", AnyView(ZStack { Theme.panel; WhatsNewView(onDone: { _ in }) }), NSSize(width: 760, height: 620))] {
+                let s = stage(size.width, size.height, dark: dark, showing: view)
+                defer { close(s) }
+                try await draw(s, "\(name)-\(mode)", after: 1.5)
+            }
+        }
     }
 }

@@ -85,7 +85,6 @@ struct DeploymentsListView: View {
 }
 
 struct DeploymentRow: View {
-    @Environment(\.clusterAccent) private var accent
     @Environment(AppState.self) private var state
     let deployment: K8sDeployment
     var showNamespace = false
@@ -97,15 +96,15 @@ struct DeploymentRow: View {
             RowStatus(text: status.text, color: status.color, isWell: status.text == "Running")
             RowNumber(part: "ready", text: "\(deployment.readyReplicas)/\(deployment.replicas)",
                       color: deployment.replicas == 0 ? Theme.text3
-                             : (deployment.readyReplicas == deployment.replicas ? Theme.ok : Theme.warn),
+                             : (deployment.readyReplicas == deployment.replicas ? Theme.ok : deployment.readyReplicas == 0 ? status.color : Theme.warn),
                       width: ListMetrics.replicas)
             // Live CPU and memory, not the image: that is the detail pane's.
             // Without a reading the columns stay empty.
             RowNumber(part: "cpu", text: usage.map { PodMetrics.cpuRowText($0.millis) } ?? "", icon: "cpu",
-                      color: Theme.cpu, width: ListMetrics.cpu,
+                      color: Theme.text2, width: ListMetrics.cpu,
                       hint: usage.map { PodMetrics.cpuExactText($0.millis) } ?? "")
             RowNumber(part: "memory", text: usage?.mem ?? "", icon: "memorychip",
-                      color: Theme.memory, width: ListMetrics.memory,
+                      color: Theme.text2, width: ListMetrics.memory,
                       hint: usage.map { PodMetrics.memoryExactText($0.ki) } ?? "")
         }
         // Mid-rollout: the prototype's progress minibar, drawn over the row's
@@ -116,7 +115,7 @@ struct DeploymentRow: View {
                 GeometryReader { geo in
                     ZStack(alignment: .leading) {
                         Capsule().fill(Theme.inset)
-                        Capsule().fill(accent)
+                        Capsule().fill(Theme.warn)
                             .frame(width: geo.size.width * RolloutBanner.fraction(ready: deployment.readyReplicas, total: deployment.replicas))
                     }
                 }
@@ -132,9 +131,9 @@ struct DeploymentRow: View {
     private var status: (text: String, color: Color) {
         switch state.status(of: deployment) {
         case .running: ("Running", Theme.ok)
-        case .updating: ("Rolling", accent)
+        case .updating: ("Rolling", Theme.warn)
         case .failed: ("Failed", Theme.bad)
-        case .scaled: ("Stopped", Theme.warn)
+        case .scaled: ("Stopped", Theme.text2)
         case .crashLooping: ("CrashLoop", Theme.bad)
         case .degraded: ("Degraded", Theme.bad)
         }

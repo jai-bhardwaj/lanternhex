@@ -42,7 +42,7 @@ enum Chain {
             case .open: "Open"
             case .logs: "Logs"
             case .shell: "Shell"
-            case .liveTail: "Live tail"
+            case .liveTail: "Live logs"
             case .restart: "Restart…"
             case .rollBack: "Roll back…"
             case .history: "History"
@@ -65,7 +65,7 @@ enum Chain {
             case .open: ["show", "view"]
             case .logs: ["tail"]
             case .shell: ["exec", "terminal"]
-            case .liveTail: ["logs"]
+            case .liveTail: ["tail"]
             case .restart: ["rollout"]
             case .rollBack: ["undo", "revert"]
             case .history: ["rollouts", "changes", "diff"]

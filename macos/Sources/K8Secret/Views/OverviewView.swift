@@ -115,13 +115,13 @@ struct OverviewView: View {
         guard state.overviewLoaded else { return "Reading deployments and pods \(state.namespaceListRefused ? "in \(state.namespaceScopeName)" : "across every namespace")…" }
         switch (state.overviewDeploymentsError, state.overviewPodsError) {
         case let (d?, p?) where d == p:
-            return "Couldn't read deployments or pods — \(d)."
+            return "Couldn't read deployments or pods: \(d)."
         case let (d?, p?):
             return "Couldn't read deployments (\(d)) or pods (\(p))."
         case let (d?, nil):
-            return "Couldn't read deployments — \(d)."
+            return "Couldn't read deployments: \(d)."
         case let (nil, p?):
-            return "Couldn't read pods — \(p)."
+            return "Couldn't read pods: \(p)."
         default:
             return nil
         }
@@ -165,19 +165,20 @@ struct OverviewView: View {
                 } else if nothingRuns {
                     emptyCluster
                 } else {
-                    BesideOrBelow {
-                        heroVerdict
-                        if !pods.isEmpty {
-                            LanternsView(pods: pods) { pod in
-                                Task { await state.openResource(.pods, pod.namespace, pod.name) }
-                            } enter: { space in
-                                Task { await state.show(.resource(.pods), in: space) }
-                            }
-                        } else {
-                            Color.clear.frame(height: 0)
+                    if state.overviewHealthKnown, !needsAttention.isEmpty {
+                        // What is wrong, and what to do about it, before the
+                        // picture: in a small window it stood below the edge.
+                        VStack(alignment: .leading, spacing: 16) {
+                            heroVerdict
+                            findings
+                        }
+                        if !pods.isEmpty { lanterns }
+                    } else {
+                        BesideOrBelow {
+                            heroVerdict
+                            if pods.isEmpty { Color.clear.frame(height: 0) } else { lanterns }
                         }
                     }
-                    findings
                     if state.overviewPodsError == nil {
                         BesideOrBelow(share: 0.58) {
                             busiest
@@ -208,6 +209,14 @@ struct OverviewView: View {
             for dep in broken { await state.loadRolloutsIfNew(of: dep) }
         }
         .refreshable { await state.loadOverview() }
+    }
+
+    private var lanterns: some View {
+        LanternsView(pods: pods) { pod in
+            Task { await state.openResource(.pods, pod.namespace, pod.name) }
+        } enter: { space in
+            Task { await state.show(.resource(.pods), in: space) }
+        }
     }
 
     private var emptyCluster: some View {
@@ -430,7 +439,7 @@ struct OverviewView: View {
             .buttonStyle(.plain)
             .accessibilityLabel("\(item.name) in \(item.namespace): \(item.why). Open.")
 
-            Button("Live tail") { openLogs(for: item) }
+            Button("Live logs") { openLogs(for: item) }
                 .buttonStyle(Theme.SoftPill())
                 .fixedSize()
                 .rowPart("attention tail \(item.id)")
@@ -497,7 +506,7 @@ struct OverviewView: View {
                     .frame(maxWidth: 420, alignment: .leading)
                     .layoutPriority(1)
                 RowNumber(part: "cpu value \(pod.id)", text: PodMetrics.cpuRowText(cpu), icon: "cpu",
-                          color: Theme.cpu, width: ListMetrics.cpu, hint: "CPU now: \(PodMetrics.cpuText(cpu))")
+                          color: Theme.text2, width: ListMetrics.cpu, hint: "CPU now: \(PodMetrics.cpuText(cpu))")
                 Text(verbatim: pod.namespace)
                     .font(.system(size: 11))
                     .foregroundStyle(Theme.text2)

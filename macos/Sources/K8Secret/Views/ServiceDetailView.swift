@@ -163,7 +163,7 @@ struct ServiceDetailView: View {
                 if !svc.externalIPs.isEmpty {
                     networkInfoRow("External", svc.externalIPs.joined(separator: ", "), copyable: true)
                 } else if svc.type == "LoadBalancer" {
-                    networkInfoRow("External", "Pending...", copyable: false)
+                    networkInfoRow("External", "Pending…", copyable: false)
                 }
             }
             .fixedSize(horizontal: false, vertical: true)
@@ -264,7 +264,7 @@ struct ServiceDetailView: View {
                 .font(.system(size: 13, weight: .semibold, design: .monospaced))
 
             if matching.isEmpty {
-                Text("No pods match this selector — traffic to this service goes nowhere.")
+                Text("No pods match this selector, so traffic to this service goes nowhere.")
                     .font(.system(size: 11))
                     .foregroundStyle(Theme.warn)
             } else {

@@ -151,7 +151,16 @@ struct RolloutChanges: View {
         old.strikethroughStyle = change.from == nil ? nil : .single
         var new = AttributedString(shown(short?.to ?? change.to))
         new.foregroundColor = Theme.text
-        return old + AttributedString("  →  ") + new
+        // Short old values get one width, so that the arrows stand in a column.
+        let gap = String(repeating: " ", count: max(0, oldWidth - old.characters.count))
+        return old + AttributedString(gap + "  →  ") + new
+    }
+
+    private var oldWidth: Int {
+        changes.prefix(most).map { change in
+            let short = change.what == "image" || change.what.hasSuffix(" image") ? Rollouts.tagsOnly(change.from, change.to) : nil
+            return shown(short?.from ?? change.from).count
+        }.filter { $0 <= 12 }.max() ?? 0
     }
 
     private func shown(_ value: String?) -> String {

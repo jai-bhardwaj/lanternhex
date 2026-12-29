@@ -111,6 +111,19 @@ enum DemoShop {
                 ["metadata": ["name": app.name, "namespace": app.space, "creationTimestamp": ago(60 * 24 * 90)],
                  "spec": ["type": "ClusterIP", "clusterIP": "10.96.0.12", "selector": ["app": app.name], "ports": [["port": 8080, "protocol": "TCP", "targetPort": 8080]]]]
             })
+        case "cronjobs":
+            return list([("nightly-report", "shop", "0 2 * * *", false, 600.0), ("ledger-close", "payments", "*/15 * * * *", false, 9), ("old-cleanup", "notifications", "0 0 * * 0", true, 60 * 24 * 12)].map { name, space, schedule, suspended, minutes in
+                ["metadata": ["name": name, "namespace": space, "creationTimestamp": ago(60 * 24 * 60)],
+                 "spec": ["schedule": schedule, "suspend": suspended, "concurrencyPolicy": "Forbid",
+                          "jobTemplate": ["spec": ["template": ["spec": ["containers": [["name": "app", "image": "registry.example/\(space)/\(name):1.4.0"]]]]]]],
+                 "status": ["lastScheduleTime": ago(minutes), "lastSuccessfulTime": ago(minutes - 1)]]
+            })
+        case "ingresses":
+            return list([("storefront", "shop", "shop.example", true), ("catalog", "shop", "catalog.shop.example", true), ("payments-api", "payments", "pay.example", false)].map { name, space, host, tls in
+                var spec: [String: Any] = ["ingressClassName": "nginx", "rules": [["host": host, "http": ["paths": [["path": "/", "pathType": "Prefix", "backend": ["service": ["name": name, "port": ["number": 8080]]]]]]]]]
+                if tls { spec["tls"] = [["hosts": [host], "secretName": "\(name)-tls"]] }
+                return ["metadata": ["name": name, "namespace": space, "creationTimestamp": ago(60 * 24 * 60)], "spec": spec]
+            })
         case "events":
             return list([("checkout", "shop", "BackOff", "Warning", "Back-off restarting failed container app in pod checkout-12f9c-x2k9p", 3.0),
                          ("mailer", "notifications", "FailedScheduling", "Warning", "0/3 nodes are available: 3 Insufficient memory.", 6),

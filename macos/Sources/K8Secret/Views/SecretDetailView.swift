@@ -196,7 +196,7 @@ struct SecretDetailView: View {
         @Bindable var state = state
         Image(systemName: "magnifyingglass")
             .foregroundStyle(Theme.text2)
-        TextField("Search keys & values...", text: $state.kvSearch)
+        TextField("Search keys and values", text: $state.kvSearch)
             .textFieldStyle(.plain)
             .font(.system(size: 12.5, design: .monospaced))
             .onExitCommand { state.kvSearch = "" }   // Esc clears, as in list filters
