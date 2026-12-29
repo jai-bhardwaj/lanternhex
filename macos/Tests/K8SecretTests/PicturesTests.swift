@@ -173,9 +173,12 @@ final class PicturesTests: FakeClusterTestCase {
         try useContexts([("lab", cluster.server, nil), ("shop-production", cluster.server, nil), ("shop-staging", cluster.server, nil)])
         for dark in [true, false] {
             let mode = dark ? "dark" : "light"
-            let s = stage(1320, 860, dark: dark), state = s.state
+            // Not by way of the Overview: GitHub's Intel Macs can't draw its lanterns.
+            let state = AppState(initialContext: "lab")
+            state.selectedDestination = .events
+            let s = stage(1320, 860, dark: dark, state)
             defer { close(s) }
-            try await eventually("the overview", within: 20) { state.overviewHealthKnown }
+            try await eventually("connected", within: 20) { state.connectionState == .connected && state.overviewHealthKnown }
             await state.show(.events, in: nil)
             try await draw(s, "30-events-\(mode)", after: 1.5)
             for (name, kind, space, thing) in [("31-services", ResourceType.services, "shop", "storefront"), ("32-ingresses", .ingresses, "shop", "storefront"),
@@ -213,7 +216,15 @@ final class PicturesTests: FakeClusterTestCase {
             state.clusterSwitcherOpen = true
             try await draw(s, "42-clusters-\(mode)")
             state.clusterSwitcherOpen = false
-            await state.show(.overview, in: nil)
+        }
+    }
+
+    func testTheTour() async throws {
+        try useContexts([("lab", try fake(DemoShop.answer).server, nil)])
+        for dark in [true, false] {
+            let mode = dark ? "dark" : "light", s = stage(1320, 860, dark: dark), state = s.state
+            defer { close(s) }
+            try await eventually("the overview", within: 20) { state.overviewHealthKnown }
             state.tourStep = 1
             try await draw(s, "43-tour-\(mode)", after: 1.5)
             state.tourStep = nil
