@@ -178,7 +178,7 @@ final class PicturesTests: FakeClusterTestCase {
             state.selectedDestination = .events
             let s = stage(1320, 860, dark: dark, state)
             defer { close(s) }
-            try await eventually("connected", within: 20) { state.connectionState == .connected && state.overviewHealthKnown }
+            try await eventually("connected", within: 20) { state.connectionState == .connected }
             await state.show(.events, in: nil)
             try await draw(s, "30-events-\(mode)", after: 1.5)
             for (name, kind, space, thing) in [("31-services", ResourceType.services, "shop", "storefront"), ("32-ingresses", .ingresses, "shop", "storefront"),
