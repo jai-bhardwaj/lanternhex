@@ -37,7 +37,7 @@ final class PicturesTests: FakeClusterTestCase {
         init(state: AppState, window: NSWindow, meter: RowPartMeter) { self.state = state; self.window = window; self.meter = meter }
     }
 
-    private func stage(_ width: CGFloat, _ height: CGFloat, dark: Bool, context: String = "lab", _ state: AppState? = nil, showing root: AnyView = AnyView(ContentView())) -> Stage {
+    private func stage(_ width: CGFloat, _ height: CGFloat, dark: Bool, context: String = "lab", _ state: AppState? = nil, showing root: AnyView? = nil) -> Stage {
         let state = state ?? AppState(initialContext: context), meter = RowPartMeter()
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: width, height: height),
                               styleMask: [.titled, .closable, .resizable, .miniaturizable, .fullSizeContentView], backing: .buffered, defer: false)
@@ -45,7 +45,7 @@ final class PicturesTests: FakeClusterTestCase {
         window.titlebarAppearsTransparent = true
         window.titleVisibility = .hidden
         window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
-        let host = NSHostingController(rootView: root.environment(state).environment(\.rowPartMeter, meter).tooltipHost()
+        let host = NSHostingController(rootView: (root ?? AnyView(ContentView())).environment(state).environment(\.rowPartMeter, meter).tooltipHost()
             .frame(minWidth: 420, maxWidth: .infinity, minHeight: 400, maxHeight: .infinity))
         host.sceneBridgingOptions = .all
         window.contentViewController = host

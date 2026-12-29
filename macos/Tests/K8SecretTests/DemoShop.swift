@@ -112,15 +112,21 @@ enum DemoShop {
                  "spec": ["type": "ClusterIP", "clusterIP": "10.96.0.12", "selector": ["app": app.name], "ports": [["port": 8080, "protocol": "TCP", "targetPort": 8080]]]]
             })
         case "cronjobs":
-            return list([("nightly-report", "shop", "0 2 * * *", false, 600.0), ("ledger-close", "payments", "*/15 * * * *", false, 9), ("old-cleanup", "notifications", "0 0 * * 0", true, 60 * 24 * 12)].map { name, space, schedule, suspended, minutes in
+            let jobs: [(String, String, String, Bool, Double)] = [("nightly-report", "shop", "0 2 * * *", false, 600), ("ledger-close", "payments", "*/15 * * * *", false, 9),
+                                                                  ("old-cleanup", "notifications", "0 0 * * 0", true, 17280)]
+            return list(jobs.map { name, space, schedule, suspended, minutes -> [String: Any] in
                 ["metadata": ["name": name, "namespace": space, "creationTimestamp": ago(60 * 24 * 60)],
                  "spec": ["schedule": schedule, "suspend": suspended, "concurrencyPolicy": "Forbid",
                           "jobTemplate": ["spec": ["template": ["spec": ["containers": [["name": "app", "image": "registry.example/\(space)/\(name):1.4.0"]]]]]]],
                  "status": ["lastScheduleTime": ago(minutes), "lastSuccessfulTime": ago(minutes - 1)]]
             })
         case "ingresses":
-            return list([("storefront", "shop", "shop.example", true), ("catalog", "shop", "catalog.shop.example", true), ("payments-api", "payments", "pay.example", false)].map { name, space, host, tls in
-                var spec: [String: Any] = ["ingressClassName": "nginx", "rules": [["host": host, "http": ["paths": [["path": "/", "pathType": "Prefix", "backend": ["service": ["name": name, "port": ["number": 8080]]]]]]]]]
+            let hosts: [(String, String, String, Bool)] = [("storefront", "shop", "shop.example", true), ("catalog", "shop", "catalog.shop.example", true),
+                                                           ("payments-api", "payments", "pay.example", false)]
+            return list(hosts.map { name, space, host, tls -> [String: Any] in
+                let backend: [String: Any] = ["service": ["name": name, "port": ["number": 8080]]]
+                let path: [String: Any] = ["path": "/", "pathType": "Prefix", "backend": backend]
+                var spec: [String: Any] = ["ingressClassName": "nginx", "rules": [["host": host, "http": ["paths": [path]]]]]
                 if tls { spec["tls"] = [["hosts": [host], "secretName": "\(name)-tls"]] }
                 return ["metadata": ["name": name, "namespace": space, "creationTimestamp": ago(60 * 24 * 60)], "spec": spec]
             })
