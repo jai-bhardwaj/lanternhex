@@ -135,7 +135,7 @@ struct SecretDetailView: View {
                     HStack(spacing: 8) { kvSearchField }
                     HStack(spacing: 8) { kvActions() }
                 }
-                // The narrowest pane has no room for the longest label.
+                // The narrowest pane has no room for the longest labels.
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(spacing: 8) { kvSearchField }
                     HStack(spacing: 8) { kvActions(short: true) }
@@ -223,7 +223,7 @@ struct SecretDetailView: View {
         // belongs to scope and search alone. Add Key lives here rather than
         // floating over the last row, where it hid that row's actions.
         Button { state.isAddingKey = true } label: {
-            Label("Add Key", systemImage: "plus")
+            Label(short ? "Add" : "Add Key", systemImage: "plus")
         }
         .buttonStyle(Theme.SoftPill())
         .keyboardShortcut("n", modifiers: [.command, .option])
