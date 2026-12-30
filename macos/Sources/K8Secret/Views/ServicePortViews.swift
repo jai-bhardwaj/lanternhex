@@ -144,7 +144,7 @@ private struct ForwardBox: ViewModifier {
 /// same place in every state. All ports of a pane have the same form.
 struct ServicePortCard: View {
     /// Below this width of the pane every port takes two lines.
-    static let oneLineFrom: CGFloat = 480
+    static let oneLineFrom: CGFloat = 510
     static let box: CGFloat = 63
 
     /// The width of a service's Target boxes. A number fits into 63; a name, up to

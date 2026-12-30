@@ -244,7 +244,7 @@ struct ContextCardRow: View {
                     }
                 }
                 // Every card has the height of one with an address.
-                .frame(minHeight: 32)
+                .frame(minHeight: 35)
                 Spacer(minLength: 0)
                 Image(systemName: "arrow.right")
                     .font(.system(size: 12, weight: .semibold))

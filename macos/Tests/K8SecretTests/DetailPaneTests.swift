@@ -110,7 +110,7 @@ final class DetailPaneTests: XCTestCase {
             window.contentView = NSHostingView(rootView: view.environment(state).environment(\.rowPartMeter, meter)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top))
             defer { window.contentView = nil; window.close() }
-            for width in [900, 360, 480, 479, 900, 408] as [CGFloat] {
+            for width in [900, 360, 510, 509, 900, 408] as [CGFloat] {
                 window.setContentSize(NSSize(width: width, height: 900))
                 for _ in 0..<10 {
                     window.contentView?.layoutSubtreeIfNeeded()

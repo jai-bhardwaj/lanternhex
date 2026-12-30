@@ -76,7 +76,7 @@ final class PanelTests: XCTestCase {
 
     func testEveryPortCardHasOneFormInEveryState() async throws {
         for word in ["65535", "http-metrics-ex"] {
-        for pane: CGFloat in [360, 420, 479, 480, 541, 560, 900] {
+        for pane: CGFloat in [360, 420, 509, 510, 541, 560, 900] {
             let ports = Self.states.indices.map { i in
                 ServicePort(name: i == 1 ? "" : "http-metrics-ex", protocol_: i == 2 ? "SCTP" : "TCP", port: 31000 + i,
                             targetPort: i == 2 ? word : "65535", nodePort: i == 3 ? nil : 32767)
