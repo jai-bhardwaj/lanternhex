@@ -139,24 +139,24 @@ struct EnvExportSheet: View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Export \(title) as .env").sheetTitle("Export \(title) as .env")
             Text("\(pairs.count) key\(pairs.count == 1 ? "" : "s")\(stagedNote.map { " — \($0)" } ?? ""). This is plaintext: treat the result like the secrets themselves.")
-                .font(.system(size: 11))
+                .font(.system(size: 12))
                 .foregroundStyle(Theme.text2)
                 .fixedSize(horizontal: false, vertical: true)
             if !leftOut.isEmpty {
                 Label("Left out, because the value is binary and not text: \(leftOut.joined(separator: ", "))",
                       systemImage: "lock.fill")
-                    .font(.system(size: 11))
+                    .font(.system(size: 12))
                     .foregroundStyle(Theme.warn)
                     .fixedSize(horizontal: false, vertical: true)
             }
 
             Text(covered ? "Preview (values covered here, in full in the copy and the file)" : "Preview")
-                .font(.system(size: 11.5, weight: .medium))
+                .font(.system(size: 12.5, weight: .medium))
                 .foregroundStyle(Theme.text2)
 
             ScrollView {
                 Text(covered ? EnvExport.coveredPreview(pairs, leftOut: leftOut) : rendered)
-                    .font(.system(size: 11, design: .monospaced))
+                    .font(.system(size: 12, design: .monospaced))
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(10)

@@ -19,21 +19,21 @@ struct YAMLEditorView: View {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(state.selectedSecret?.name ?? "YAML")
-                        .font(.system(size: 14.5, weight: .bold, design: .monospaced))
+                        .font(.system(size: 15, weight: .bold, design: .monospaced))
                         .kerning(-0.2)
                         .foregroundStyle(Theme.text)
                         .lineLimit(1)
                         .truncationMode(.middle)
                     FlowLayout(spacing: 6) {
                         Text("Applied as one write, on the version you opened")
-                            .font(.system(size: 11))
+                            .font(.system(size: 12))
                             .foregroundStyle(Theme.text3)
                         // The one place values are not masked, said plainly.
                         // They cannot be: this text is what gets written back,
                         // so a redacted line would overwrite a real secret with
                         // the word that hid it.
                         Label("values in full", systemImage: "eye")
-                            .font(.system(size: 10, weight: .semibold))
+                            .font(.system(size: 11, weight: .semibold))
                             .foregroundStyle(Theme.warn)
                             .padding(.horizontal, 7)
                             .padding(.vertical, 2)
@@ -73,7 +73,7 @@ struct YAMLEditorView: View {
                     ProgressView().controlSize(.small)
                     Text("Reading the manifest…")
                         .foregroundStyle(Theme.text3)
-                        .font(.system(size: 12))
+                        .font(.system(size: 13))
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
@@ -211,7 +211,7 @@ struct YAMLCodeEditor: NSViewRepresentable {
 
 /// The YAML tab's colours as AppKit attributes, applied by range.
 enum YAMLColors {
-    static let font = NSFont.monospacedSystemFont(ofSize: 12.5, weight: .regular)
+    static let font = NSFont.monospacedSystemFont(ofSize: 13.5, weight: .regular)
     static var plain: NSColor { NSColor(Theme.text2) }
     static var key: NSColor { NSColor(Theme.cpu) }
     static var quoted: NSColor { NSColor(Theme.warn) }

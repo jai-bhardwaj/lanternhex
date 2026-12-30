@@ -146,7 +146,7 @@ struct OverviewView: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .rowPart("verdict")
             Text(unknownReason ?? "\(podsRunning) of \(pods.count) pods and \(depsReady) of \(deps.filter { $0.replicas > 0 }.count) deployments are where they should be.")
-                .font(.system(size: 13))
+                .font(.system(size: 14))
                 .foregroundStyle(Theme.text2)
                 .fixedSize(horizontal: false, vertical: true)
                 .tip(state.overviewErrorDetail ?? "")
@@ -188,10 +188,10 @@ struct OverviewView: View {
                         // Without the pods, "nothing was measured" would be a guess.
                         VStack(alignment: .leading, spacing: 8) {
                             Text("This asks the cluster what your login may do:")
-                                .font(.system(size: 13))
+                                .font(.system(size: 14))
                                 .foregroundStyle(Theme.text2)
                             CommandBox(command: Kubectl.canList(.pods, context: state.context, namespace: state.onlyNamespace))
-                                .frame(maxWidth: 620)
+                                .frame(maxWidth: 660)
                         }
                     }
                     recent
@@ -225,11 +225,11 @@ struct OverviewView: View {
                 .font(.system(size: 26, weight: .light))
                 .foregroundStyle(Theme.text)
             Text("The connection works. Pods and deployments show up here as soon as there are some. To start one:")
-                .font(.system(size: 13))
+                .font(.system(size: 14))
                 .foregroundStyle(Theme.text2)
                 .fixedSize(horizontal: false, vertical: true)
             CommandBox(command: "kubectl --context \(Kubectl.quoted(state.context)) create deployment hello --image=nginx")
-                .frame(maxWidth: 620)
+                .frame(maxWidth: 660)
         }
         .padding(.top, 20)
     }
@@ -261,7 +261,7 @@ struct OverviewView: View {
         section("Busiest pods") {
             if topCPU.isEmpty {
                 Text("No CPU use has been measured. That needs metrics-server in the cluster.")
-                    .font(.system(size: 12))
+                    .font(.system(size: 13))
                     .foregroundStyle(Theme.text2)
                     .fixedSize(horizontal: false, vertical: true)
             } else {
@@ -283,7 +283,7 @@ struct OverviewView: View {
                 .padding(.top, 4)
             } else {
                 Text("The cluster doesn't say how much is in use.")
-                    .font(.system(size: 12))
+                    .font(.system(size: 13))
                     .foregroundStyle(Theme.text2)
             }
         }
@@ -297,7 +297,7 @@ struct OverviewView: View {
                 Text(verbatim: "\(percent)%").fontWeight(.semibold).foregroundStyle(Theme.pressure(percent))
                 if !total.isEmpty { Text(verbatim: "of \(total)").foregroundStyle(Theme.text3) }
             }
-            .font(.system(size: 12.5))
+            .font(.system(size: 13.5))
             .monospacedDigit()
             .lineLimit(1)
             Capsule().fill(Theme.lineStrong)
@@ -322,7 +322,7 @@ struct OverviewView: View {
                             Text(verbatim: event.lastSeen.map { formatAge($0) } ?? "—")
                                 .foregroundStyle(Theme.text3)
                                 .monospacedDigit()
-                                .frame(width: 36, alignment: .leading)
+                                .frame(width: 39, alignment: .leading)
                             Text(verbatim: event.about)
                                 .foregroundStyle(Theme.text)
                                 .truncationMode(.middle)
@@ -332,7 +332,7 @@ struct OverviewView: View {
                                 .tip(event.message)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                         }
-                        .font(.system(size: 12))
+                        .font(.system(size: 13))
                         .lineLimit(1)
                         .frame(height: 24)
                         .accessibilityElement(children: .combine)
@@ -357,7 +357,7 @@ struct OverviewView: View {
                 TimelineView(.periodic(from: .now, by: 1)) { _ in
                     Text(Date().timeIntervalSince(updated) < 3 ? "Updated just now"
                          : "Updated \(formatAge(updated)) ago")
-                        .font(.system(size: 11.5))
+                        .font(.system(size: 12.5))
                         .foregroundStyle(Theme.text3)
                         .monospacedDigit()
                         .fixedSize()
@@ -368,7 +368,7 @@ struct OverviewView: View {
                 Task { await state.loadOverview() }
             } label: {
                 Image(systemName: "arrow.clockwise")
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(.system(size: 13, weight: .semibold))
             }
             .buttonStyle(Theme.SoftPill())
             .rowPart("refresh")
@@ -401,7 +401,7 @@ struct OverviewView: View {
                         .padding(.top, 5)
                     VStack(alignment: .leading, spacing: 4) {
                         Text(verbatim: item.name)
-                            .font(.system(size: 13, weight: .semibold))
+                            .font(.system(size: 14, weight: .semibold))
                             .foregroundStyle(Theme.text)
                             .lineLimit(1)
                             .truncationMode(.middle)
@@ -410,12 +410,12 @@ struct OverviewView: View {
                             .frame(height: 18)
                         HStack(spacing: 10) {
                             Text(verbatim: item.why)
-                                .font(.system(size: 11, weight: .semibold))
+                                .font(.system(size: 12, weight: .semibold))
                                 .foregroundStyle(item.color)
                                 .fixedSize()
                                 .rowPart("attention reason \(item.id)")
                             Text(verbatim: item.namespace)
-                                .font(.system(size: 11))
+                                .font(.system(size: 12))
                                 .foregroundStyle(Theme.text2)
                                 .lineLimit(1)
                                 .truncationMode(.middle)
@@ -423,14 +423,14 @@ struct OverviewView: View {
                                 .tip(item.namespace)
                             if let since = dep.flatMap({ state.since($0) }) {
                                 Text(verbatim: since)
-                                    .font(.system(size: 11))
+                                    .font(.system(size: 12))
                                     .foregroundStyle(Theme.text2)
                                     .lineLimit(1)
                                     .layoutPriority(-1)
                                     .tip(since)
                             }
                         }
-                        .frame(height: 14)
+                        .frame(height: 16)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -497,7 +497,7 @@ struct OverviewView: View {
                     .frame(width: 8, height: 8)
                     .rowPart("cpu dot \(pod.id)")
                 Text(verbatim: pod.name)
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.system(size: 14, weight: .semibold))
                     .foregroundStyle(Theme.text)
                     .lineLimit(1)
                     .truncationMode(.middle)
@@ -508,7 +508,7 @@ struct OverviewView: View {
                 RowNumber(part: "cpu value \(pod.id)", text: PodMetrics.cpuRowText(cpu), icon: "cpu",
                           color: Theme.text2, width: ListMetrics.cpu, hint: "CPU now: \(PodMetrics.cpuText(cpu))")
                 Text(verbatim: pod.namespace)
-                    .font(.system(size: 11))
+                    .font(.system(size: 12))
                     .foregroundStyle(Theme.text2)
                     .lineLimit(1)
                     .truncationMode(.middle)

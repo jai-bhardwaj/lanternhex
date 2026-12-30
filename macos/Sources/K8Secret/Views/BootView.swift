@@ -70,7 +70,7 @@ struct BootView: View {
                                 }
                             }
                             Text(title)
-                                .font(.system(size: 11.5, weight: .medium))
+                                .font(.system(size: 12.5, weight: .medium))
                                 .kerning(0.3)
                                 .foregroundStyle(phase > i ? Theme.text : Theme.text3)
                         }

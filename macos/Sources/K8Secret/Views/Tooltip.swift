@@ -202,7 +202,7 @@ struct TipCard: View {
     @State private var natural: CGFloat?
 
     private static let maxWidth: CGFloat = 280
-    private static let font = Font.system(size: 11.5, weight: .medium)
+    private static let font = Font.system(size: 12.5, weight: .medium)
 
     /// "Refresh (⌘R)" → ("Refresh", "⌘R").
     static func split(_ text: String) -> (label: String, shortcut: String?) {
@@ -270,7 +270,7 @@ private struct KeyCaps: View {
         HStack(spacing: 2) {
             ForEach(Array(shortcut.filter { !$0.isWhitespace }.enumerated()), id: \.offset) { _, key in
                 Text(String(key))
-                    .font(.system(size: 10.5, weight: .medium))
+                    .font(.system(size: 11.5, weight: .medium))
                     .foregroundStyle(Color.white.opacity(0.62))
                     .frame(minWidth: 15, minHeight: 15)
                     .padding(.horizontal, 1)

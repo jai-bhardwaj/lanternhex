@@ -70,13 +70,13 @@ struct StatusBarView: View {
             .focusEffectDisabled()
             .onHover { hoveringCluster = $0 }
             .tip("Switch cluster (⌃⌘K)")
-            .font(.system(size: 11))
+            .font(.system(size: 12))
 
             if state.connectionState == .connected {
                 statusDivider
 
                 Text(state.liveUpdatesProblem ?? "Live updates")
-                    .font(.system(size: 11))
+                    .font(.system(size: 12))
                     .foregroundStyle(state.liveUpdatesProblem != nil ? Theme.warn : Theme.text2)
             }
 
@@ -85,7 +85,7 @@ struct StatusBarView: View {
                 // Its own clock: nothing else redraws the bar while a list rests.
                 TimelineView(.periodic(from: .now, by: 1)) { _ in
                     Text("refreshed \(formatAge(updated)) ago")
-                        .font(.system(size: 11))
+                        .font(.system(size: 12))
                         .foregroundStyle(Theme.text3)
                         .monospacedDigit()
                 }
@@ -94,7 +94,7 @@ struct StatusBarView: View {
             if full, !state.k8sVersion.isEmpty {
                 statusDivider
                 Text("K8s \(state.k8sVersion)")
-                    .font(.system(size: 11))
+                    .font(.system(size: 12))
                     .foregroundStyle(Theme.text3)
                     .lineLimit(1)
             }
@@ -113,7 +113,7 @@ struct StatusBarView: View {
             statusDivider
 
             Text("v\(AppConstants.version)")
-                .font(.system(size: 11))
+                .font(.system(size: 12))
                 .foregroundStyle(Theme.text3)
                 .monospacedDigit()
         }
@@ -158,10 +158,10 @@ struct StatusBarView: View {
             } label: {
                 HStack(spacing: 4) {
                     Image(systemName: "bolt.horizontal.fill")
-                        .font(.system(size: 10))
+                        .font(.system(size: 11))
                         .foregroundStyle(Theme.ok)
                     Text(verbatim: "\(activeCount)")
-                        .font(.system(size: 10.5, weight: .bold, design: .monospaced))
+                        .font(.system(size: 11.5, weight: .bold, design: .monospaced))
                         .foregroundStyle(Theme.ok)
                 }
             }

@@ -276,8 +276,8 @@ final class DetailPaneTests: XCTestCase {
 
                 let (services, serviceView) = try await pane(.services, name: "web", namespace: "shop")
                 let network = try await show(serviceView, services, width: width, height: height, until: "value External")
-                try checkWhole(network, "Cluster IP", v6, size: 12, pane: width, place)
-                try checkWhole(network, "External", "203.0.113.107, 198.51.100.244", size: 12, pane: width, place)
+                try checkWhole(network, "Cluster IP", v6, size: 13, pane: width, place)
+                try checkWhole(network, "External", "203.0.113.107, 198.51.100.244", size: 13, pane: width, place)
             }
         }
         }
@@ -286,12 +286,12 @@ final class DetailPaneTests: XCTestCase {
     }
 
     /// One line with room for all of it, or as many lines as the text needs in its own width.
-    private func checkWhole(_ parts: [String: RowPartMeter.Reading], _ label: String, _ value: String, size: CGFloat = 12.5,
+    private func checkWhole(_ parts: [String: RowPartMeter.Reading], _ label: String, _ value: String, size: CGFloat = 13.5,
                             pane: CGFloat, _ place: String) throws {
         let shown = try XCTUnwrap(parts["value \(label)"], "\(place): \(label)")
         XCTAssertLessThanOrEqual(shown.frame.maxX, pane - DetailMetrics.edge + 0.6, "\(place): \(label)")
         guard shown.frame.width < shown.whole.width - 0.6 else { return }
-        let text = size == 12.5 ? KVDetailRow.inLines(value) : value
+        let text = size == 13.5 ? KVDetailRow.inLines(value) : value
         let needed = NSHostingController(rootView: Text(text).font(.system(size: size, design: .monospaced)))
             .sizeThatFits(in: CGSize(width: shown.frame.width + 0.5, height: 10_000))
         XCTAssertGreaterThanOrEqual(shown.frame.height, needed.height - 0.6, "\(place): \(label) is cut")

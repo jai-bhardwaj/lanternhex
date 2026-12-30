@@ -180,7 +180,7 @@ struct DeploymentDetailView: View {
         return HStack(spacing: 4) {
             Circle().fill(info.1).frame(width: 6, height: 6)
             Text(info.0)
-                .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                .font(.system(size: 12, weight: .semibold, design: .monospaced))
         }
         .foregroundStyle(info.1)
         .padding(.horizontal, 8)
@@ -203,7 +203,7 @@ struct DeploymentDetailView: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 12) {
                 Text("Replicas")
-                    .font(.system(size: 12.5, weight: .semibold))
+                    .font(.system(size: 13.5, weight: .semibold))
                     .foregroundStyle(Theme.text)
 
                 // One control, not three: the prototype's stepper is a single
@@ -217,7 +217,7 @@ struct DeploymentDetailView: View {
                         TextField("", text: $replicaInput)
                             .textFieldStyle(.plain)
                             .multilineTextAlignment(.center)
-                            .font(.system(size: 13.5, weight: .bold, design: .monospaced))
+                            .font(.system(size: 14.5, weight: .bold, design: .monospaced))
                             .frame(width: 56, height: 30)
                             // Focus lights the field itself rather than ringing
                             // it — a ring inside the capsule reads as a second
@@ -295,7 +295,7 @@ struct DeploymentDetailView: View {
             }
 
             Text("Asks first when you stop it, add 5 or more, or change anything in production. At most \(Self.maxReplicas).")
-                .font(.system(size: 11))
+                .font(.system(size: 12))
                 .foregroundStyle(Theme.text3)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -311,7 +311,7 @@ struct DeploymentDetailView: View {
     private func stepButton(_ symbol: String, enabled: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .font(.system(size: 13, weight: .semibold))
+                .font(.system(size: 14, weight: .semibold))
                 .foregroundStyle(Theme.text2)
                 .frame(width: 30, height: 30)
                 .contentShape(Rectangle())
@@ -381,7 +381,7 @@ struct DeploymentDetailView: View {
             if !dep.conditions.isEmpty {
                 HStack(alignment: .firstTextBaseline, spacing: 12) {
                     Text("Conditions")
-                        .font(.system(size: 12.5))
+                        .font(.system(size: 13.5))
                         .foregroundStyle(Theme.text3)
                         .frame(width: KVDetailRow.labelWidth, alignment: .leading)
                     FlowLine(spacing: 6, lineSpacing: 6) {
@@ -395,7 +395,7 @@ struct DeploymentDetailView: View {
                 .padding(.vertical, 3)
                 ForEach(dep.conditions.filter { $0.status != "True" && !$0.message.isEmpty }, id: \.self) { cond in
                     Text("\(cond.type): \(cond.message)")
-                        .font(.system(size: 11.5, design: .monospaced))
+                        .font(.system(size: 12.5, design: .monospaced))
                         .foregroundStyle(Theme.bad)
                         .padding(.leading, KVDetailRow.labelWidth + 12)
                         .fixedSize(horizontal: false, vertical: true)
@@ -406,7 +406,7 @@ struct DeploymentDetailView: View {
 
     /// The column of the "Open" buttons, with room for one. The heading keeps
     /// the same width free, so READY and RESTARTS stand over their numbers.
-    private static let openWidth: CGFloat = 64
+    private static let openWidth: CGFloat = 70
 
     /// The prototype's PODS table: this deployment's pods with a jump link.
     @ViewBuilder
@@ -418,29 +418,29 @@ struct DeploymentDetailView: View {
                     .padding(.bottom, 4)
                 HStack(spacing: 12) {
                     Text("Name").frame(maxWidth: .infinity, alignment: .leading)
-                    Text("Ready").rowPart("pods READY").frame(width: 54, alignment: .leading)
-                    Text("Restarts").rowPart("pods RESTARTS").frame(width: 72, alignment: .leading)
+                    Text("Ready").rowPart("pods READY").frame(width: 58, alignment: .leading)
+                    Text("Restarts").rowPart("pods RESTARTS").frame(width: 78, alignment: .leading)
                     Color.clear.frame(width: Self.openWidth, height: 1)
                 }
-                .font(.system(size: 11.5, weight: .medium))
+                .font(.system(size: 12.5, weight: .medium))
                 .foregroundStyle(Theme.text3)
                 ForEach(pods) { pod in
                     HStack(spacing: 12) {
                         Text(verbatim: ResourceNameText.wrappable(pod.name))
-                            .font(.system(size: 12, design: .monospaced))
+                            .font(.system(size: 13, design: .monospaced))
                             .foregroundStyle(Theme.text)
                             .resourceName(pod.name)
                             .frame(maxWidth: .infinity, alignment: .leading)
                         Text(pod.ready)
-                            .font(.system(size: 12, design: .monospaced))
+                            .font(.system(size: 13, design: .monospaced))
                             .foregroundStyle(Theme.text2)
                             .rowPart("pods ready \(pod.name)")
-                            .frame(width: 54, alignment: .leading)
+                            .frame(width: 58, alignment: .leading)
                         Text("\(pod.restarts)")
-                            .font(.system(size: 12, design: .monospaced))
+                            .font(.system(size: 13, design: .monospaced))
                             .foregroundStyle(pod.restarts > 5 ? Theme.bad : Theme.text2)
                             .rowPart("pods restarts \(pod.name)")
-                            .frame(width: 72, alignment: .leading)
+                            .frame(width: 78, alignment: .leading)
                         Button("Open") {
                             Task { await state.openResource(.pods, pod.namespace, pod.name) }
                         }
@@ -488,7 +488,7 @@ func labelsSection(_ labels: [String: String]) -> some View {
                         .lineLimit(1)
                         .truncationMode(.middle)
                 }
-                .font(.system(size: 11, design: .monospaced))
+                .font(.system(size: 12, design: .monospaced))
                 .frame(maxWidth: 280)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 8)
@@ -512,7 +512,7 @@ struct EventsSectionView: View {
 
             if state.events.isEmpty {
                 Text(verbatim: state.eventsNote)
-                    .font(.system(size: 12))
+                    .font(.system(size: 13))
                     .foregroundStyle(Theme.text2)
             }
             ForEach(state.events) { event in
@@ -525,21 +525,21 @@ struct EventsSectionView: View {
         HStack(alignment: .top, spacing: 10) {
             Image(systemName: event.type == "Warning" ? "exclamationmark.triangle.fill" : "info.circle.fill")
                 .foregroundStyle(event.type == "Warning" ? Theme.warn : Theme.cpu)
-                .font(.system(size: 12))
+                .font(.system(size: 13))
                 .padding(.top, 2)
 
             VStack(alignment: .leading, spacing: 2) {
                 HStack {
                     Text(event.reason)
-                        .font(.system(size: 12, weight: .medium, design: .monospaced))
+                        .font(.system(size: 13, weight: .medium, design: .monospaced))
                     if event.count > 1 {
                         Text(verbatim: "×\(event.count)")
-                            .font(.system(size: 11, weight: .bold, design: .monospaced))
+                            .font(.system(size: 12, weight: .bold, design: .monospaced))
                             .foregroundStyle(Theme.warn)
                     }
                 }
                 Text(event.message)
-                    .font(.system(size: 11, design: .monospaced))
+                    .font(.system(size: 12, design: .monospaced))
                     .foregroundStyle(Theme.text2)
                     .fixedSize(horizontal: false, vertical: true)
                     .rowPart("event message")
@@ -548,7 +548,7 @@ struct EventsSectionView: View {
 
             if let last = event.lastSeen {
                 Text(formatAge(last))
-                    .font(.system(size: 10.5, design: .monospaced))
+                    .font(.system(size: 11.5, design: .monospaced))
                     .foregroundStyle(Theme.text3)
                     .fixedSize()
             }

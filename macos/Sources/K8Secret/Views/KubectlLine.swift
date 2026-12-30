@@ -17,14 +17,14 @@ struct KubectlLine: View {
         } label: {
             HStack(spacing: 8) {
                 Image(systemName: "terminal")
-                    .font(.system(size: 10.5))
+                    .font(.system(size: 11.5))
                 Text(verbatim: command)
-                    .font(.system(size: 11, design: .monospaced))
+                    .font(.system(size: 12, design: .monospaced))
                     .lineLimit(1)
                     .truncationMode(.middle)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Label(copied ? "Copied" : "Copy", systemImage: copied ? "checkmark" : "doc.on.doc")
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(.system(size: 12, weight: .semibold))
                     .fixedSize()
             }
             .foregroundStyle(copied ? Theme.ok : Theme.text2)
@@ -48,7 +48,7 @@ struct CommandBox: View {
     var body: some View {
         HStack(spacing: 10) {
             Text(verbatim: command)
-                .font(.system(size: 11.5, design: .monospaced))
+                .font(.system(size: 12.5, design: .monospaced))
                 .foregroundStyle(Theme.text)
                 .textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)

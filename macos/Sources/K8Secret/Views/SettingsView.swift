@@ -48,12 +48,12 @@ struct SettingsView: View {
             // Cluster color — paints the whole canvas.
             VStack(alignment: .leading, spacing: 6) {
                 Text("Cluster color for \(state.context)")
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.system(size: 14, weight: .semibold))
                     .foregroundStyle(Theme.text)
                     .lineLimit(1)
                     .truncationMode(.middle)
                 Text("Colors this whole window, so that production never looks like a test cluster. Saved for each cluster.")
-                    .font(.system(size: 11.5))
+                    .font(.system(size: 12.5))
                     .foregroundStyle(Theme.text2)
                     .fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 10) {
@@ -85,10 +85,10 @@ struct SettingsView: View {
             HStack(alignment: .firstTextBaseline) {
                 VStack(alignment: .leading, spacing: 3) {
                     Text("Appearance")
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(.system(size: 14, weight: .semibold))
                         .foregroundStyle(Theme.text)
                     Text("Follows macOS unless you choose.")
-                        .font(.system(size: 11.5))
+                        .font(.system(size: 12.5))
                         .foregroundStyle(Theme.text2)
                 }
                 Spacer()
@@ -107,10 +107,10 @@ struct SettingsView: View {
             HStack(alignment: .firstTextBaseline) {
                 VStack(alignment: .leading, spacing: 3) {
                     Text("Feedback")
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(.system(size: 14, weight: .semibold))
                         .foregroundStyle(Theme.text)
                     Text("Opens a filled-in GitHub issue for a bug or an idea.")
-                        .font(.system(size: 11.5))
+                        .font(.system(size: 12.5))
                         .foregroundStyle(Theme.text2)
                 }
                 Spacer()
@@ -121,10 +121,10 @@ struct SettingsView: View {
             HStack {
                 VStack(alignment: .leading, spacing: 3) {
                     Text("Guide")
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(.system(size: 14, weight: .semibold))
                         .foregroundStyle(Theme.text)
                     Text("Five stops in the real window: sidebar, namespaces, search, secrets and clusters.")
-                        .font(.system(size: 11.5))
+                        .font(.system(size: 12.5))
                         .foregroundStyle(Theme.text2)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -140,7 +140,7 @@ struct SettingsView: View {
 
             HStack {
                 Text(AppConstants.kitLine)
-                    .font(.system(size: 11.5))
+                    .font(.system(size: 12.5))
                     .foregroundStyle(Theme.text2)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer()
@@ -189,12 +189,12 @@ struct FeedbackSheet: View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Send feedback").sheetTitle("Send feedback")
             Text("What's broken, confusing, or missing? This opens a GitHub issue with your text prefilled.")
-                .font(.system(size: 11))
+                .font(.system(size: 12))
                 .foregroundStyle(Theme.text2)
                 .fixedSize(horizontal: false, vertical: true)
 
             TextEditor(text: $message)
-                .font(.system(size: 12.5))
+                .font(.system(size: 13.5))
                 .frame(minHeight: 110)
                 .padding(4)
                 .background(.quaternary, in: RoundedRectangle(cornerRadius: 6))
@@ -204,7 +204,7 @@ struct FeedbackSheet: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Include diagnostics")
                     Text("App version, macOS version, context count. Never secret values, kubeconfig contents, or cluster names.")
-                        .font(.system(size: 11))
+                        .font(.system(size: 12))
                         .foregroundStyle(Theme.text2)
                         .fixedSize(horizontal: false, vertical: true)
                 }

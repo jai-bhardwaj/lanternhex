@@ -40,14 +40,14 @@ struct ResourceYAMLView: View {
                             Text(note).fixedSize(horizontal: false, vertical: true)
                         }
                     }
-                    .font(.system(size: 11))
+                    .font(.system(size: 12))
                     .foregroundStyle(Theme.text3)
                 }
                 Spacer()
                 if let onEdit {
                     Button(action: onEdit) {
                         Label("Edit", systemImage: "pencil")
-                            .font(.system(size: 11.5, weight: .semibold))
+                            .font(.system(size: 12.5, weight: .semibold))
                     }
                     .buttonStyle(Theme.SoftPill())
                     .tip("Edit this resource's YAML")
@@ -61,7 +61,7 @@ struct ResourceYAMLView: View {
                     }
                 } label: {
                     Label(copied ? "Copied" : "Copy", systemImage: copied ? "checkmark" : "doc.on.doc")
-                        .font(.system(size: 11.5, weight: .semibold))
+                        .font(.system(size: 12.5, weight: .semibold))
                 }
                 .buttonStyle(Theme.SoftPill())
                 .disabled(yaml.isEmpty)
@@ -76,7 +76,7 @@ struct ResourceYAMLView: View {
                     .padding(.top, 40)
             } else if let failure {
                 Text(failure)
-                    .font(.system(size: 12))
+                    .font(.system(size: 13))
                     .foregroundStyle(Theme.bad)
                     .padding(.horizontal, DetailMetrics.edge)
             } else {
@@ -86,7 +86,7 @@ struct ResourceYAMLView: View {
                 GeometryReader { viewport in
                 ScrollView([.vertical, .horizontal]) {
                     Text(YAMLHighlighter.attributed(yaml))
-                        .font(.system(size: 12, design: .monospaced))
+                        .font(.system(size: 13, design: .monospaced))
                         .lineSpacing(3.4)                 // the prototype's 1.7 line-height
                         .textSelection(.enabled)
                         .padding(.horizontal, 16)

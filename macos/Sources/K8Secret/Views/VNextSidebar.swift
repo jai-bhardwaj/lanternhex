@@ -368,7 +368,7 @@ struct VNextSidebar: View {
                     ForEach(NavGroup.all) { group in
                         if let label = group.label, !collapsed {
                             Text(label)
-                                .font(.system(size: 11.5, weight: .medium))
+                                .font(.system(size: 12.5, weight: .medium))
                                 .foregroundStyle(Theme.text3)
                                 .rowPart("heading \(label)")
                                 .padding(.horizontal, 12)
@@ -425,7 +425,7 @@ struct VNextSidebar: View {
                     ForEach(NavGroup.all) { group in
                         if let label = group.label {
                             Text(label)
-                                .font(.system(size: 11.5, weight: .medium))
+                                .font(.system(size: 12.5, weight: .medium))
                                 .foregroundStyle(Theme.text3)
                                 .rowPart("heading \(label)")
                                 .padding(.horizontal, 12)
@@ -499,7 +499,7 @@ struct ExpandedNavRow: View {
                 // like the numbers are broken.
                 if let count {
                     Text("\(count)")
-                        .font(.system(size: 11))
+                        .font(.system(size: 12))
                         .monospacedDigit()
                         .foregroundStyle(isSelected ? Theme.text : Theme.text3)
                         .fixedSize()
@@ -654,11 +654,11 @@ struct RailHoverCard: View {
     var body: some View {
         HStack(spacing: 8) {
             Text(destination.title)
-                .font(.system(size: 13, weight: .semibold))
+                .font(.system(size: 14, weight: .semibold))
                 .foregroundStyle(Theme.text)
             if let count {
                 Text("\(count)")
-                    .font(.system(size: 11))
+                    .font(.system(size: 12))
                     .monospacedDigit()
                     .foregroundStyle(Theme.text2)
             }
@@ -694,7 +694,7 @@ struct PortForwardsFooter: View {
         let mine = PortForwardManager.shared.forwards.filter { $0.context == state.context }
         VStack(alignment: .leading, spacing: 0) {
             Text("Port forwards")
-                .font(.system(size: 11.5, weight: .medium))
+                .font(.system(size: 12.5, weight: .medium))
                 .foregroundStyle(Theme.text3)
                 .rowPart("heading forwards")
                 .padding(.horizontal, 8)
@@ -704,7 +704,7 @@ struct PortForwardsFooter: View {
                 // A chip without a chip's furniture: same padding, so "None
                 // active" lines up with the ports that replace it.
                 Text("None active")
-                    .font(.system(size: 11.5))
+                    .font(.system(size: 12.5))
                     .foregroundStyle(Theme.text3)
                     .rowPart("none active")
                     .padding(.horizontal, 8)
@@ -749,7 +749,7 @@ struct PortForwardChip: View {
                     .truncationMode(.tail)
                     .rowPart("chip name")
             }
-            .font(.system(size: 11.5, design: .monospaced))
+            .font(.system(size: 12.5, design: .monospaced))
             .foregroundStyle(Theme.text2)
             .frame(maxWidth: .infinity, alignment: .leading)
             .tip("localhost:\(String(forward.localPort)) → \(forward.displayName):\(String(forward.remotePort))\(failure)")
@@ -757,7 +757,7 @@ struct PortForwardChip: View {
                 PortForwardManager.shared.stop(id: forward.id)
             } label: {
                 Image(systemName: "xmark")
-                    .font(.system(size: 9, weight: .bold))
+                    .font(.system(size: 10, weight: .bold))
                     // Reddens on its own hover, not the row's: the row
                     // highlighting is not a warning about the stop button.
                     .foregroundStyle(stopHovering ? Theme.bad : Theme.text3)

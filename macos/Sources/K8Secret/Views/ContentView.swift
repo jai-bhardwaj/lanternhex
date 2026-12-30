@@ -704,9 +704,9 @@ struct ContentView: View {
                     } label: {
                         HStack(spacing: 4) {
                             Image(systemName: "chevron.left")
-                                .font(.system(size: 11, weight: .semibold))
+                                .font(.system(size: 12, weight: .semibold))
                             Text(state.selectedResourceType.rawValue)
-                                .font(.system(size: 12.5, weight: .semibold))
+                                .font(.system(size: 13.5, weight: .semibold))
                         }
                         .foregroundStyle(Theme.text2)
                         .contentShape(Rectangle())
@@ -758,7 +758,7 @@ struct ContentView: View {
                 state.toggleSidebar()
             } label: {
                 Image(systemName: "sidebar.left")
-                    .font(.system(size: 13))
+                    .font(.system(size: 14))
                     .foregroundStyle(Theme.text2)
                     .frame(width: 28, height: 24)
                     .contentShape(Rectangle())
@@ -809,7 +809,7 @@ struct ContentView: View {
                 state.settingsOpen = true
             } label: {
                 Image(systemName: "gearshape")
-                    .font(.system(size: 13))
+                    .font(.system(size: 14))
                     .foregroundStyle(Theme.text2)
                     .frame(width: 28, height: 24)
                     .contentShape(Rectangle())
@@ -823,7 +823,7 @@ struct ContentView: View {
     private func step(_ icon: String, _ hint: String, _ enabled: Bool, _ go: @escaping () async -> Void) -> some View {
         Button { Task { await go() } } label: {
             Image(systemName: icon)
-                .font(.system(size: 12, weight: .medium))
+                .font(.system(size: 13, weight: .medium))
                 .foregroundStyle(enabled ? Theme.text2 : Theme.text3.opacity(0.5))
                 .frame(width: 24, height: 24)
                 .contentShape(Rectangle())
@@ -922,19 +922,19 @@ struct ToolbarSearchPill: View {
     var body: some View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass")
-                .font(.system(size: 11))
+                .font(.system(size: 12))
                 .foregroundStyle(Theme.text3)
                 .frame(minHeight: 16)
             if fit == .full {
                 Text("Jump to any resource…")
-                    .font(.system(size: 12.5))
+                    .font(.system(size: 13.5))
                     .foregroundStyle(Theme.text3)
                     .fixedSize()
                     .padding(.trailing, 26)
             }
             if fit != .small {
                 Text("⌘K")
-                    .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                    .font(.system(size: 11, weight: .semibold, design: .monospaced))
                     .foregroundStyle(Theme.text2)
                     .fixedSize()
                     .padding(.horizontal, 5)
@@ -986,7 +986,7 @@ struct ClusterScopeButton: View {
                     .frame(width: 8, height: 8)
                     .shadow(color: state.clusterTint.color.opacity(0.6), radius: 3)
                 Text(state.context.isEmpty ? "Cluster" : state.context)
-                    .font(.system(size: 12.5, weight: .semibold))
+                    .font(.system(size: 13.5, weight: .semibold))
                     .foregroundStyle(Theme.text)
                     .lineLimit(1)
                     .truncationMode(.middle)
@@ -994,7 +994,7 @@ struct ClusterScopeButton: View {
                     .fixedSize(horizontal: true, vertical: false)
                 if state.looksLikeProduction {
                     Text("Production")
-                        .font(.system(size: 10, weight: .semibold))
+                        .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(.white)
                         .fixedSize()
                         .padding(.horizontal, 6)
@@ -1035,16 +1035,16 @@ struct NamespaceScopeButton: View {
             // it was the scope picker at all (issue #4).
             TitlebarPill(strong: true) {
                 Image(systemName: "square.3.layers.3d")
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(state.clusterTint.color)
                 if fit == .full {
                     Text("Namespace")
-                        .font(.system(size: 12.5))
+                        .font(.system(size: 13.5))
                         .foregroundStyle(Theme.text2)
                         .fixedSize()
                 }
                 Text(state.namespaceScopeName)
-                    .font(.system(size: 12.5, weight: .semibold))
+                    .font(.system(size: 13.5, weight: .semibold))
                     .foregroundStyle(Theme.text)
                     .lineLimit(1)
                     .truncationMode(.middle)
@@ -1100,14 +1100,14 @@ struct NamespaceMenuPanel: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 Text("Namespace")
-                    .font(.system(size: 11.5, weight: .medium))
+                    .font(.system(size: 12.5, weight: .medium))
                     .foregroundStyle(Theme.text3)
                 Spacer()
                 if state.filteredNamespaces.count > 1, !state.namespaceListRefused {
                     Text(query.isEmpty
                          ? "\(state.filteredNamespaces.count)"
                          : "\(matches.count) of \(state.filteredNamespaces.count)")
-                        .font(.system(size: 10))
+                        .font(.system(size: 11))
                         .monospacedDigit()
                         .foregroundStyle(Theme.text3)
                 }
@@ -1119,12 +1119,12 @@ struct NamespaceMenuPanel: View {
             if searchable {
                 HStack(spacing: 6) {
                     Image(systemName: "magnifyingglass")
-                        .font(.system(size: 10.5))
+                        .font(.system(size: 11.5))
                         .foregroundStyle(Theme.text3)
                     TextField(state.namespaceListRefused ? "Type a namespace, then Return" : "Filter namespaces…",
                               text: $query)
                         .textFieldStyle(.plain)
-                        .font(.system(size: 12.5))
+                        .font(.system(size: 13.5))
                         .focused($searchFocused)
                         .onSubmit { activate() }
                         .onChange(of: query) { _, _ in highlighted = 0 }
@@ -1144,7 +1144,7 @@ struct NamespaceMenuPanel: View {
 
             if state.namespaceListRefused {
                 Text("Your account may not list this cluster's namespaces. Type the name of one you can use.")
-                    .font(.system(size: 11.5))
+                    .font(.system(size: 12.5))
                     .foregroundStyle(Theme.text2)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 12)
@@ -1156,7 +1156,7 @@ struct NamespaceMenuPanel: View {
                                      isCurrent: false, isHighlighted: true) { openTyped(name) }
                     } else {
                         Text("Use lower-case letters, digits and “-” only, at most 63.")
-                            .font(.system(size: 11.5))
+                            .font(.system(size: 12.5))
                             .foregroundStyle(Theme.warn)
                             .padding(.horizontal, 12)
                             .padding(.vertical, 4)
@@ -1179,7 +1179,7 @@ struct NamespaceMenuPanel: View {
                 EmptyView()
             } else if matches.isEmpty {
                 Text("No namespace matches “\(query)”.")
-                    .font(.system(size: 12))
+                    .font(.system(size: 13))
                     .foregroundStyle(Theme.text2)
                     .padding(.horizontal, 12)
                     .padding(.vertical, 10)
@@ -1295,17 +1295,17 @@ struct NamespaceMenuPanel: View {
             Button(action: action) {
                 HStack(spacing: 8) {
                     Image(systemName: "checkmark")
-                        .font(.system(size: 10, weight: .semibold))
+                        .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(accent)
                         .opacity(isCurrent ? 1 : 0)
                     Text(verbatim: name)
-                        .font(.system(size: 12.5, weight: isCurrent ? .semibold : .regular))
+                        .font(.system(size: 13.5, weight: isCurrent ? .semibold : .regular))
                         .foregroundStyle(Theme.text)
                         .resourceName(name, lines: 1)
                     Spacer(minLength: 8)
                     if let detail {
                         Text(detail)
-                            .font(.system(size: 11))
+                            .font(.system(size: 12))
                             .monospacedDigit()
                             .foregroundStyle(Theme.text3)
                             .tip("Pods running here")
@@ -1391,7 +1391,7 @@ struct ClusterSwitcherPanel: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 Text("Cluster")
-                    .font(.system(size: 11.5, weight: .medium))
+                    .font(.system(size: 12.5, weight: .medium))
                     .foregroundStyle(Theme.text3)
                 Spacer()
                 // With a handful of clusters the count is noise; with thirty
@@ -1400,7 +1400,7 @@ struct ClusterSwitcherPanel: View {
                     Text(query.isEmpty
                          ? "\(state.availableContexts.count)"
                          : "\(matches.count) of \(state.availableContexts.count)")
-                        .font(.system(size: 10))
+                        .font(.system(size: 11))
                         .monospacedDigit()
                         .foregroundStyle(Theme.text3)
                 }
@@ -1412,11 +1412,11 @@ struct ClusterSwitcherPanel: View {
             if searchable {
                 HStack(spacing: 6) {
                     Image(systemName: "magnifyingglass")
-                        .font(.system(size: 10.5))
+                        .font(.system(size: 11.5))
                         .foregroundStyle(Theme.text3)
                     TextField("Filter clusters…", text: $query)
                         .textFieldStyle(.plain)
-                        .font(.system(size: 12.5))
+                        .font(.system(size: 13.5))
                         .focused($searchFocused)
                         .onSubmit { activate() }
                         .onChange(of: query) { _, _ in highlighted = 0 }
@@ -1436,7 +1436,7 @@ struct ClusterSwitcherPanel: View {
 
             if matches.isEmpty {
                 Text("No cluster matches “\(query)”.")
-                    .font(.system(size: 12))
+                    .font(.system(size: 13))
                     .foregroundStyle(Theme.text2)
                     .padding(.horizontal, 12)
                     .padding(.vertical, 10)
@@ -1449,7 +1449,7 @@ struct ClusterSwitcherPanel: View {
                             ForEach(Array(matches.enumerated()), id: \.element) { index, ctx in
                                 if leadCount > 0, index == 0 || index == leadCount {
                                     Text(index == 0 ? "Recent" : "All clusters")
-                                        .font(.system(size: 11, weight: .medium))
+                                        .font(.system(size: 12, weight: .medium))
                                         .foregroundStyle(Theme.text3)
                                         .padding(.horizontal, 12)
                                         .padding(.top, index == 0 ? 2 : 8)
@@ -1562,13 +1562,13 @@ struct ClusterSwitcherPanel: View {
                             .shadow(color: tint.color.opacity(0.6), radius: 3)
                     }
                     Text(verbatim: ResourceNameText.wrappable(name))
-                        .font(.system(size: 12.5, weight: isCurrent ? .semibold : .regular))
+                        .font(.system(size: 13.5, weight: isCurrent ? .semibold : .regular))
                         .foregroundStyle(Theme.text)
                         .wholeClusterName(name)
                     if tint != nil, AppState.looksLikeProduction(name) {
                         Text("Prod")
                             .fixedSize()
-                            .font(.system(size: 10, weight: .semibold))
+                            .font(.system(size: 11, weight: .semibold))
                             .foregroundStyle(.white)
                             .padding(.horizontal, 5)
                             .padding(.vertical, 1.5)
@@ -1577,12 +1577,12 @@ struct ClusterSwitcherPanel: View {
                     Spacer()
                     if isCurrent {
                         Image(systemName: "checkmark")
-                            .font(.system(size: 10, weight: .semibold))
+                            .font(.system(size: 11, weight: .semibold))
                             .foregroundStyle(tint?.color ?? Theme.text2)
                     }
                     if let shortcut {
                         Text(shortcut)
-                            .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                            .font(.system(size: 11, weight: .semibold, design: .monospaced))
                             .foregroundStyle(Theme.text3)
                     }
                 }
@@ -1611,7 +1611,7 @@ struct ConfirmDialogView: View {
                 .font(.system(size: 15, weight: .bold))
                 .foregroundStyle(Theme.text)
             Text(action.message)
-                .font(.system(size: 12.5))
+                .font(.system(size: 13.5))
                 .foregroundStyle(Theme.text2)
                 .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 10) {
@@ -1678,7 +1678,7 @@ struct ConfirmDialogView: View {
         @Environment(\.isEnabled) private var isEnabled
         func makeBody(configuration: Configuration) -> some View {
             configuration.label
-                .font(.system(size: 12.5, weight: .bold))
+                .font(.system(size: 13.5, weight: .bold))
                 .lineLimit(1)
                 .fixedSize()
                 .foregroundStyle(Theme.bad)
@@ -1704,7 +1704,7 @@ struct ConfirmDialogView: View {
         @Environment(\.isEnabled) private var isEnabled
         func makeBody(configuration: Configuration) -> some View {
             configuration.label
-                .font(.system(size: 12.5, weight: .bold))
+                .font(.system(size: 13.5, weight: .bold))
                 .lineLimit(1)
                 .fixedSize()
                 .foregroundStyle(destructive ? Color(hex: 0xC6423B) : Color(hex: 0x231646))
@@ -1816,14 +1816,14 @@ struct ToastView: View {
                 Text(message).lineLimit(isError ? 12 : 3)
                     .fixedSize(horizontal: false, vertical: true)
             }
-                .font(.system(size: 12.5))
+                .font(.system(size: 13.5))
                 .padding(.leading, 12)
                 .padding(.trailing, onClose == nil ? 12 : 4)
                 .padding(.vertical, 10)
             if let onClose {
                 Button(action: onClose) {
                     Image(systemName: "xmark")
-                        .font(.system(size: 10, weight: .bold))
+                        .font(.system(size: 11, weight: .bold))
                         .frame(width: 22, height: 22)
                         .contentShape(Rectangle())
                 }

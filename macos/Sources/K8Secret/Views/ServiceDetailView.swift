@@ -103,7 +103,7 @@ struct ServiceDetailView: View {
     private func headerStatus(_ svc: K8sService) -> some View {
         HStack(spacing: 4) {
             Text(svc.type)
-                .font(.system(size: 11, weight: .semibold))
+                .font(.system(size: 12, weight: .semibold))
         }
         .foregroundStyle(Theme.text2)
         .padding(.horizontal, 8)
@@ -112,12 +112,12 @@ struct ServiceDetailView: View {
         .fixedSize()
 
         Label("\(svc.ports.count) port\(svc.ports.count == 1 ? "" : "s")", systemImage: "arrow.left.arrow.right")
-            .font(.system(size: 11, design: .monospaced))
+            .font(.system(size: 12, design: .monospaced))
             .foregroundStyle(Theme.text2)
             .fixedSize()
 
         Label(svc.age, systemImage: "clock")
-            .font(.system(size: 11, design: .monospaced))
+            .font(.system(size: 12, design: .monospaced))
             .foregroundStyle(Theme.text2)
             .fixedSize()
     }
@@ -177,10 +177,10 @@ struct ServiceDetailView: View {
         HStack {
             VStack(alignment: .leading, spacing: 2) {
                 Text(label)
-                    .font(.system(size: 11, weight: .medium))
+                    .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(Theme.text2)
                 Text(value)
-                    .font(.system(size: 12, design: .monospaced))
+                    .font(.system(size: 13, design: .monospaced))
                     // An address goes on below, a host name is cut in the middle.
                     .lineLimit(Self.isAddress(value) ? nil : 1)
                     .truncationMode(.middle)
@@ -237,7 +237,7 @@ struct ServiceDetailView: View {
                         Text(value)
                             .foregroundStyle(.primary)
                     }
-                    .font(.system(size: 11, design: .monospaced))
+                    .font(.system(size: 12, design: .monospaced))
                     .padding(.horizontal, 8)
                     .padding(.vertical, 4)
                     .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 6))
@@ -260,7 +260,7 @@ struct ServiceDetailView: View {
 
             if matching.isEmpty {
                 Text("No pods match this selector, so traffic to this service goes nowhere.")
-                    .font(.system(size: 11))
+                    .font(.system(size: 12))
                     .foregroundStyle(Theme.warn)
             } else {
                 VStack(spacing: 2) {
@@ -273,15 +273,15 @@ struct ServiceDetailView: View {
                                     .fill(pod.phase == "Running" ? Theme.ok : Theme.bad)
                                     .frame(width: 7, height: 7)
                                 Text(verbatim: ResourceNameText.wrappable(pod.name))
-                                    .font(.system(size: 11, design: .monospaced))
+                                    .font(.system(size: 12, design: .monospaced))
                                     .resourceName(pod.name)
                                 Spacer()
                                 Text(pod.podIP.isEmpty ? "—" : pod.podIP)
-                                    .font(.system(size: 10.5, design: .monospaced))
+                                    .font(.system(size: 11.5, design: .monospaced))
                                     .foregroundStyle(Theme.text3)
                                     .truncationMode(.middle)
                                 Text(pod.ready)
-                                    .font(.system(size: 10.5, design: .monospaced))
+                                    .font(.system(size: 11.5, design: .monospaced))
                                     .lineLimit(1)
                                     .foregroundStyle(pod.readyCount == pod.totalCount ? Theme.ok : Theme.warn)
                             }
@@ -329,11 +329,11 @@ struct PortForwardPathField: View {
     var body: some View {
         HStack(spacing: 4) {
             Image(systemName: "arrow.turn.down.right")
-                .font(.system(size: 9))
+                .font(.system(size: 10))
                 .foregroundStyle(Theme.text3)
             TextField("/path", text: $text)
                 .textFieldStyle(.plain)
-                .font(.system(size: 11, design: .monospaced))
+                .font(.system(size: 12, design: .monospaced))
                 .frame(maxWidth: .infinity)
                 .focused($focused)
                 .onSubmit(commit)

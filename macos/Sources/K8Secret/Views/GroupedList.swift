@@ -79,12 +79,12 @@ struct GroupedRows<Item: Identifiable, Row: View>: View {
             if let title = group.title {
                 HStack(spacing: 6) {
                     Text(verbatim: title)
-                        .font(.system(size: 11.5, weight: .medium))
+                        .font(.system(size: 12.5, weight: .medium))
                         .lineLimit(1)
                         .truncationMode(.middle)
                         .tip(title)
                     Text(verbatim: "\(group.items.count)")
-                        .font(.system(size: 11))
+                        .font(.system(size: 12))
                         .monospacedDigit()
                         .foregroundStyle(Theme.text3)
                     Spacer(minLength: 0)
@@ -116,7 +116,7 @@ struct AttentionToggle: View {
                         Text(count == 1 ? "1 needs attention" : "\(count) need attention")
                         if isOn { Image(systemName: "xmark").font(.system(size: 8.5, weight: .bold)) }
                     }
-                    .font(.system(size: 11.5, weight: .medium))
+                    .font(.system(size: 12.5, weight: .medium))
                     .foregroundStyle(Theme.text)
                     .padding(.horizontal, 9)
                     .padding(.vertical, 4)

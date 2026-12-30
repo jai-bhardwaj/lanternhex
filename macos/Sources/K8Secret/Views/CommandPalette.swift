@@ -21,7 +21,7 @@ struct CommandPaletteView: View {
             Theme.line.frame(height: 1)
             if options.isEmpty {
                 Text(verbatim: nothing)
-                    .font(.system(size: 12.5))
+                    .font(.system(size: 13.5))
                     .foregroundStyle(Theme.text2)
                     .lineLimit(3)
                     .truncationMode(.middle)
@@ -55,11 +55,11 @@ struct CommandPaletteView: View {
     private var field: some View {
         HStack(spacing: 6) {
             Image(systemName: "magnifyingglass")
-                .font(.system(size: 13))
+                .font(.system(size: 14))
                 .foregroundStyle(Theme.text3)
             ForEach(Array(links.enumerated()), id: \.offset) { i, link in
                 Text(verbatim: link.title)
-                    .font(.system(size: 13, weight: .medium))
+                    .font(.system(size: 14, weight: .medium))
                     .foregroundStyle(Theme.text)
                     .lineLimit(1)
                     .truncationMode(.middle)
@@ -112,7 +112,7 @@ struct CommandPaletteView: View {
                     ForEach(Array(options.enumerated()), id: \.element.id) { i, option in
                         if !option.group.isEmpty, i == 0 || options[i - 1].group != option.group {
                             Text(verbatim: option.group)
-                                .font(.system(size: 11.5, weight: .medium))
+                                .font(.system(size: 12.5, weight: .medium))
                                 .foregroundStyle(Theme.text2)
                                 .lineLimit(1)
                                 .truncationMode(.middle)
@@ -126,7 +126,7 @@ struct CommandPaletteView: View {
                 }
                 .padding(6)
             }
-            .frame(maxHeight: 340)
+            .frame(maxHeight: 360)
             .onChange(of: highlighted) { _, now in
                 if options.indices.contains(now) { scroll.scrollTo(options[now].id) }
             }
@@ -136,7 +136,7 @@ struct CommandPaletteView: View {
     private func row(_ option: Chain.Option, isHighlighted: Bool) -> some View {
         HStack(spacing: 10) {
             Image(systemName: option.icon)
-                .font(.system(size: 13))
+                .font(.system(size: 14))
                 .frame(width: 20)
                 .foregroundStyle(isHighlighted ? accent : Theme.text2)
             if let cluster = option.cluster {
@@ -153,7 +153,7 @@ struct CommandPaletteView: View {
             Spacer(minLength: 8)
             if !option.note.isEmpty {
                 Text(verbatim: option.note)
-                    .font(.system(size: 11.5))
+                    .font(.system(size: 12.5))
                     .foregroundStyle(Theme.text2)
                     .lineLimit(1)
                     .truncationMode(.middle)
@@ -190,17 +190,17 @@ struct CommandPaletteView: View {
                 Text("Reading names…").foregroundStyle(Theme.text3)
             }
         }
-        .font(.system(size: 11.5))
+        .font(.system(size: 12.5))
         .foregroundStyle(Theme.text2)
         .lineLimit(1)
         .padding(.horizontal, 16)
-        .frame(height: 34)
+        .frame(height: 36)
     }
 
     private func hint(_ icon: String, _ does: String) -> some View {
         HStack(spacing: 6) {
             Image(systemName: icon == "tab" ? "arrow.right.to.line" : icon == "delete" ? "delete.left" : "return")
-                .font(.system(size: 10.5))
+                .font(.system(size: 11.5))
             Text(does)
         }
         .fixedSize()

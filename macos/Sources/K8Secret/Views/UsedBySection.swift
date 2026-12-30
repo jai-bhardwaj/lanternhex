@@ -35,7 +35,7 @@ struct UsedBySection: View {
 
     private func note(_ text: String) -> some View {
         Text(verbatim: text)
-            .font(.system(size: 12))
+            .font(.system(size: 13))
             .foregroundStyle(Theme.text2)
             .fixedSize(horizontal: false, vertical: true)
     }
@@ -48,17 +48,17 @@ struct UsedBySection: View {
                 Circle().fill(state.needsAttention(dep) ? Theme.bad : dep.readyReplicas < dep.replicas ? Theme.warn : dep.replicas == 0 ? Theme.text3 : Theme.ok)
                     .frame(width: 8, height: 8)
                 Text(verbatim: dep.name)
-                    .font(.system(size: 12.5, weight: .medium))
+                    .font(.system(size: 13.5, weight: .medium))
                     .foregroundStyle(Theme.text)
                     .resourceName(dep.name, lines: 1)
                     .rowPart("used by \(dep.name)")
                 Spacer(minLength: 12)
                 Text(verbatim: state.runsOldValues(dep, of: kind, name) ? "runs with the old values"
                      : dep.replicas == 0 ? "stopped" : "\(dep.readyReplicas) of \(dep.replicas) ready")
-                    .font(.system(size: 12))
+                    .font(.system(size: 13))
                     .foregroundStyle(state.runsOldValues(dep, of: kind, name) ? Theme.warn : Theme.text2)
                     .fixedSize()
-                Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold)).foregroundStyle(Theme.text3)
+                Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(Theme.text3)
             }
             .padding(.vertical, 8)
             .contentShape(Rectangle())
@@ -85,7 +85,7 @@ struct OldValuesBar: View {
                         .buttonStyle(Theme.SoftPill())
                         .disabled(state.clusterUnreachable)
                 }
-                if old.count > Self.few { Text("and \(old.count - Self.few) more, below").font(.system(size: 12)).foregroundStyle(Theme.text2) }
+                if old.count > Self.few { Text("and \(old.count - Self.few) more, below").font(.system(size: 13)).foregroundStyle(Theme.text2) }
             }
         }
     }
@@ -100,10 +100,10 @@ struct NoticeBar<Actions: View>: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
-            Image(systemName: icon).font(.system(size: 13)).foregroundStyle(color).padding(.top, 1)
+            Image(systemName: icon).font(.system(size: 14)).foregroundStyle(color).padding(.top, 1)
             VStack(alignment: .leading, spacing: 8) {
                 Text(verbatim: text)
-                    .font(.system(size: 12.5))
+                    .font(.system(size: 13.5))
                     .foregroundStyle(Theme.text)
                     .fixedSize(horizontal: false, vertical: true)
                     .rowPart("notice")

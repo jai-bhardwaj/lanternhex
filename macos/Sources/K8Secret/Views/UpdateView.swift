@@ -19,7 +19,7 @@ struct UpdateBannerView: View {
 
                         if let date = release.date {
                             Text(date)
-                                .font(.system(size: 10.5))
+                                .font(.system(size: 11.5))
                                 .foregroundStyle(Theme.text2)
                         }
                     }
@@ -30,15 +30,15 @@ struct UpdateBannerView: View {
                         ProgressView(value: checker.downloadProgress)
                             .frame(width: 100)
                         Text(verbatim: "\(Int(checker.downloadProgress * 100))%")
-                            .font(.system(size: 10.5, weight: .medium))
+                            .font(.system(size: 11.5, weight: .medium))
                             .foregroundStyle(Theme.text2)
-                            .frame(width: 32, alignment: .trailing)
+                            .frame(width: 38, alignment: .trailing)
                     } else {
                         Button("Details") {
                             showDetails.toggle()
                         }
                         .buttonStyle(.plain)
-                        .font(.system(size: 11))
+                        .font(.system(size: 12))
                         .foregroundStyle(Theme.text2)
 
                         Button("Update") {
@@ -51,7 +51,7 @@ struct UpdateBannerView: View {
                             checker.dismiss()
                         } label: {
                             Image(systemName: "xmark")
-                                .font(.system(size: 9, weight: .bold))
+                                .font(.system(size: 10, weight: .bold))
                                 .foregroundStyle(Theme.text2)
                         }
                         .buttonStyle(.plain)
@@ -66,7 +66,7 @@ struct UpdateBannerView: View {
                     Divider()
                     ScrollView {
                         Text(release.notes)
-                            .font(.system(size: 11))
+                            .font(.system(size: 12))
                             .foregroundStyle(Theme.text2)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(12)
@@ -81,17 +81,17 @@ struct UpdateBannerView: View {
         if let error = checker.error {
             HStack(spacing: 8) {
                 Image(systemName: "exclamationmark.triangle.fill")
-                    .font(.system(size: 12))
+                    .font(.system(size: 13))
                     .foregroundStyle(Theme.warn)
                 Text(error)
-                    .font(.system(size: 11))
+                    .font(.system(size: 12))
                     .foregroundStyle(Theme.text2)
                 Spacer()
                 Button {
                     checker.error = nil
                 } label: {
                     Image(systemName: "xmark")
-                        .font(.system(size: 9, weight: .bold))
+                        .font(.system(size: 10, weight: .bold))
                         .foregroundStyle(Theme.text2)
                 }
                 .buttonStyle(.plain)
@@ -126,14 +126,14 @@ struct UpdateSheetView: View {
                         .font(.system(size: 15, weight: .semibold))
 
                     Text("You're on v\(AppConstants.version)")
-                        .font(.system(size: 11))
+                        .font(.system(size: 12))
                         .foregroundStyle(Theme.text2)
 
                     Divider()
 
                     ScrollView {
                         Text(release.notes)
-                            .font(.system(size: 12.5))
+                            .font(.system(size: 13.5))
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     .frame(maxHeight: 200)
@@ -142,7 +142,7 @@ struct UpdateSheetView: View {
                         VStack(spacing: 4) {
                             ProgressView(value: checker.downloadProgress)
                             Text("Downloading... \(Int(checker.downloadProgress * 100))%")
-                                .font(.system(size: 11))
+                                .font(.system(size: 12))
                                 .foregroundStyle(Theme.text2)
                         }
                     }
@@ -172,7 +172,7 @@ struct UpdateSheetView: View {
                         .font(.system(size: 15, weight: .semibold))
 
                     Text("\(AppConstants.appName) v\(AppConstants.version) is the latest version.")
-                        .font(.system(size: 11))
+                        .font(.system(size: 12))
                         .foregroundStyle(Theme.text2)
 
                     Button("OK") { dismiss() }
@@ -184,7 +184,7 @@ struct UpdateSheetView: View {
 
             if let error = checker.error {
                 Text(error)
-                    .font(.system(size: 11))
+                    .font(.system(size: 12))
                     .foregroundStyle(Theme.bad)
                     .fixedSize(horizontal: false, vertical: true)
             }

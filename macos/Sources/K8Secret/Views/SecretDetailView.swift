@@ -94,7 +94,7 @@ struct SecretDetailView: View {
                          name: state.selectedSecret?.name ?? "") {
                 // The prototype's meta line: keys · type · age · rv.
                 Text(metaLine)
-                    .font(.system(size: 11.5))
+                    .font(.system(size: 12.5))
                     .foregroundStyle(Theme.text3)
                     .lineLimit(1)
                     .truncationMode(.middle)
@@ -198,7 +198,7 @@ struct SecretDetailView: View {
             .foregroundStyle(Theme.text2)
         TextField("Search keys and values", text: $state.kvSearch)
             .textFieldStyle(.plain)
-            .font(.system(size: 12.5, design: .monospaced))
+            .font(.system(size: 13.5, design: .monospaced))
             .onExitCommand { state.kvSearch = "" }   // Esc clears, as in list filters
         if !state.kvSearch.isEmpty {
             Button {
@@ -211,7 +211,7 @@ struct SecretDetailView: View {
             .accessibilityLabel("Clear search")
 
             Text(verbatim: "\(state.displayedKVs.count) result\(state.displayedKVs.count == 1 ? "" : "s")")
-                .font(.system(size: 11, design: .monospaced))
+                .font(.system(size: 12, design: .monospaced))
                 .foregroundStyle(Theme.text2)
                 .lineLimit(1)
         }
@@ -295,7 +295,7 @@ struct SecretDetailView: View {
             .foregroundStyle(Theme.warn)
 
         Text(verbatim: "\(state.changeCount) unsaved change\(state.changeCount == 1 ? "" : "s")")
-            .font(.system(size: 12, weight: .medium, design: .default))
+            .font(.system(size: 13, weight: .medium, design: .default))
             .fixedSize()
             .tip(changesInWords)
 
@@ -350,7 +350,7 @@ struct SecretDetailView: View {
 
     private func badge(_ text: String, color: Color) -> some View {
         Text(text)
-            .font(.system(size: 11, weight: .bold, design: .monospaced))
+            .font(.system(size: 12, weight: .bold, design: .monospaced))
             .fixedSize()
             .foregroundStyle(color)
             .padding(.horizontal, 6)
@@ -415,7 +415,7 @@ struct KVRow: View {
                 statusIcon.frame(width: 16)
 
                 Text(verbatim: kv.key)
-                    .font(.system(size: 12.5, weight: .semibold, design: .monospaced))
+                    .font(.system(size: 13.5, weight: .semibold, design: .monospaced))
                     .foregroundStyle(keyColor)
                     .resourceName(kv.key, lines: 1)
                     .rowPart("key \(kv.key)")
@@ -440,7 +440,7 @@ struct KVRow: View {
                             Label($0, systemImage: "lock.fill").fixedSize()
                         }
                     }
-                    .font(.system(size: 12))
+                    .font(.system(size: 13))
                     .foregroundStyle(Theme.text3)
                     .strikethrough(kv.status == .deleted)
                     .tip("Binary value, locked: it can't be edited here")
@@ -456,7 +456,7 @@ struct KVRow: View {
                         Text(Self.mask(kv.value)).fixedSize().rowPart("dots \(kv.key)")
                         Text(kv.value.isEmpty ? "–" : "••••").fixedSize().rowPart("dots \(kv.key)")
                     }
-                        .font(.system(size: 12, design: .monospaced))
+                        .font(.system(size: 13, design: .monospaced))
                         .foregroundStyle(Theme.text2)
                         .strikethrough(kv.status == .deleted)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -483,19 +483,19 @@ struct KVRow: View {
         case .modified:
             Image(systemName: "pencil.circle.fill")
                 .foregroundStyle(Theme.warn)
-                .font(.system(size: 14))
+                .font(.system(size: 15))
         case .added:
             Image(systemName: "plus.circle.fill")
                 .foregroundStyle(Theme.ok)
-                .font(.system(size: 14))
+                .font(.system(size: 15))
         case .deleted:
             Image(systemName: "minus.circle.fill")
                 .foregroundStyle(Theme.bad)
-                .font(.system(size: 14))
+                .font(.system(size: 15))
         case .none:
             Image(systemName: "key.fill")
                 .foregroundStyle(Theme.text2)
-                .font(.system(size: 12))
+                .font(.system(size: 13))
         }
     }
 
@@ -570,7 +570,7 @@ struct RevealedValue: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 Text(verbatim: value.isEmpty ? "(empty)" : showsAll ? String(value.prefix(Self.most)) : value)
-                    .font(.system(size: 12, design: .monospaced))
+                    .font(.system(size: 13, design: .monospaced))
                     .foregroundStyle(isDeleted ? Self.faint : Self.ink)
                     .strikethrough(isDeleted)
                     .lineLimit(showsAll ? nil : 2)
@@ -579,7 +579,7 @@ struct RevealedValue: View {
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Text(verbatim: "\(secondsLeft) s")
-                    .font(.system(size: 11))
+                    .font(.system(size: 12))
                     .monospacedDigit()
                     .foregroundStyle(Self.faint)
                     .fixedSize()
@@ -588,7 +588,7 @@ struct RevealedValue: View {
             if value.count > Self.long, !showsAll {
                 Button("Show all \(value.count) characters") { showsAll = true }
                     .buttonStyle(.plain)
-                    .font(.system(size: 11.5, weight: .semibold))
+                    .font(.system(size: 12.5, weight: .semibold))
                     .foregroundStyle(Self.ink)
                     .underline()
             }
@@ -657,10 +657,10 @@ struct EditSheet: View {
 
             VStack(alignment: .leading, spacing: 4) {
                 Text("Key")
-                    .font(.system(size: 11, weight: .bold))
+                    .font(.system(size: 12, weight: .bold))
                     .foregroundStyle(Theme.text2)
                 Text(verbatim: key)
-                    .font(.system(size: 12.5, design: .monospaced))
+                    .font(.system(size: 13.5, design: .monospaced))
                     .foregroundStyle(Theme.text)
                     .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
@@ -669,15 +669,15 @@ struct EditSheet: View {
             VStack(alignment: .leading, spacing: 4) {
                 HStack {
                     Text("Value")
-                        .font(.system(size: 11, weight: .bold))
+                        .font(.system(size: 12, weight: .bold))
                         .foregroundStyle(Theme.text2)
                     Spacer()
                     Text(verbatim: "\(value.count) chars")
-                        .font(.system(size: 10.5))
+                        .font(.system(size: 11.5))
                         .foregroundStyle(Theme.text3)
                 }
                 TextEditor(text: $value)
-                    .font(.system(size: 12.5, design: .monospaced))
+                    .font(.system(size: 13.5, design: .monospaced))
                     .frame(minHeight: 60, idealHeight: 160)
                     .padding(4)
                     .background(.quaternary, in: RoundedRectangle(cornerRadius: 6))
@@ -688,7 +688,7 @@ struct EditSheet: View {
             HStack {
                 if value != initialValue {
                     Text("Modified")
-                        .font(.system(size: 11))
+                        .font(.system(size: 12))
                         .foregroundStyle(Theme.warn)
                 }
                 Spacer()
@@ -750,17 +750,17 @@ struct AddKeySheet: View {
             VStack(alignment: .leading, spacing: 4) {
                 HStack {
                     Text("Key")
-                        .font(.system(size: 11, weight: .bold))
+                        .font(.system(size: 12, weight: .bold))
                         .foregroundStyle(Theme.text2)
                     Spacer()
                     if isDuplicate {
                         Label("Key already exists", systemImage: "exclamationmark.triangle.fill")
-                            .font(.system(size: 11))
+                            .font(.system(size: 12))
                             .foregroundStyle(Theme.bad)
                     }
                 }
                 TextField("e.g. DATABASE_URL, API_KEY", text: $key)
-                    .font(.system(size: 12.5, design: .monospaced))
+                    .font(.system(size: 13.5, design: .monospaced))
                     .textFieldStyle(.roundedBorder)
                     .focused($keyFieldFocused)
                     .overlay(
@@ -773,17 +773,17 @@ struct AddKeySheet: View {
             VStack(alignment: .leading, spacing: 4) {
                 HStack {
                     Text("Value")
-                        .font(.system(size: 11, weight: .bold))
+                        .font(.system(size: 12, weight: .bold))
                         .foregroundStyle(Theme.text2)
                     Spacer()
                     if !value.isEmpty {
                         Text(verbatim: "\(value.count) chars")
-                            .font(.system(size: 10.5))
+                            .font(.system(size: 11.5))
                             .foregroundStyle(Theme.text3)
                     }
                 }
                 TextEditor(text: $value)
-                    .font(.system(size: 12.5, design: .monospaced))
+                    .font(.system(size: 13.5, design: .monospaced))
                     .frame(minHeight: 60, idealHeight: 140)
                     .padding(4)
                     .background(.quaternary, in: RoundedRectangle(cornerRadius: 6))

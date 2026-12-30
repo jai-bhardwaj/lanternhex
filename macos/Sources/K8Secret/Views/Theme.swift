@@ -258,7 +258,7 @@ enum Theme {
                         withAnimation(Motion.stateChange) { selection = option.value }
                     } label: {
                         Text(option.label)
-                            .font(.system(size: 12, weight: isOn ? .semibold : .regular))
+                            .font(.system(size: 13, weight: isOn ? .semibold : .regular))
                             .foregroundStyle(isOn ? Theme.text : Theme.text2)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 4)
@@ -288,7 +288,7 @@ enum Theme {
         @Environment(\.isEnabled) private var isEnabled
         func makeBody(configuration: Configuration) -> some View {
             configuration.label
-                .font(.system(size: 12.5, weight: .bold))
+                .font(.system(size: 13.5, weight: .bold))
                 .lineLimit(1)
                 .fixedSize()
                 .foregroundStyle(Color(hex: 0x231646))
@@ -309,7 +309,7 @@ enum Theme {
         @Environment(\.isEnabled) private var isEnabled
         func makeBody(configuration: Configuration) -> some View {
             configuration.label
-                .font(.system(size: 12.5, weight: .semibold))
+                .font(.system(size: 13.5, weight: .semibold))
                 .lineLimit(1)
                 .fixedSize()
                 .foregroundStyle(Theme.bad)
@@ -341,7 +341,7 @@ enum Theme {
         @Environment(\.isEnabled) private var isEnabled
         func makeBody(configuration: Configuration) -> some View {
             configuration.label
-                .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                .font(.system(size: 11.5, weight: .semibold, design: .monospaced))
                 .lineLimit(1)
                 .foregroundStyle(Theme.text)
                 .padding(.horizontal, 8).padding(.vertical, 3)
@@ -481,7 +481,7 @@ extension View {
     /// The look of a secondary action, for buttons and for the menus among them.
     func softPill(enabled: Bool = true) -> some View {
         self
-            .font(.system(size: 12.5, weight: .semibold))
+            .font(.system(size: 13.5, weight: .semibold))
             .lineLimit(1)
             .fixedSize()
             .foregroundStyle(Theme.text)
@@ -630,7 +630,7 @@ struct IconButtonStyle: ButtonStyle {
 
         var body: some View {
             configuration.label
-                .font(.system(size: 12))
+                .font(.system(size: 13))
                 .foregroundStyle(hovering ? Theme.text : color)
                 .frame(width: 26, height: 26)
                 .background(hovering ? Theme.inset : .clear,

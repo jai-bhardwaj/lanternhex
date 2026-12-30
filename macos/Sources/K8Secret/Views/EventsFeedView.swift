@@ -75,12 +75,12 @@ struct EventFeedRow: View {
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
             Text(event.lastSeen.map { formatAge($0) + " ago" } ?? "—")
-                .font(.system(size: 11.5, design: .monospaced))
+                .font(.system(size: 12.5, design: .monospaced))
                 .foregroundStyle(Theme.text3)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
                 .rowPart("time \(event.id)")
-                .frame(width: 64, alignment: .leading)
+                .frame(width: 70, alignment: .leading)
                 .padding(.top, 1)
 
             RoundedRectangle(cornerRadius: 2)
@@ -91,20 +91,20 @@ struct EventFeedRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     Text(verbatim: event.reason)
-                        .font(.system(size: 11, weight: .semibold))
+                        .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(isWarning ? Theme.warn : Theme.text3)
                         .lineLimit(1)
                         .layoutPriority(1)
                         .rowPart("reason \(event.id)")
                     if event.count > 1 {
                         Text("×\(event.count)")
-                            .font(.system(size: 10, design: .monospaced))
+                            .font(.system(size: 11, design: .monospaced))
                             .foregroundStyle(Theme.text3)
                             .fixedSize()
                     }
                     if !event.about.isEmpty {
                         Text("· \(event.about)")
-                            .font(.system(size: 10, design: .monospaced))
+                            .font(.system(size: 11, design: .monospaced))
                             .foregroundStyle(Theme.text3)
                             .lineLimit(1)
                             .truncationMode(.middle)
@@ -113,7 +113,7 @@ struct EventFeedRow: View {
                     }
                 }
                 Text(event.message)
-                    .font(.system(size: 12.5))
+                    .font(.system(size: 13.5))
                     .foregroundStyle(Theme.text2)
                     .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)

@@ -64,13 +64,13 @@ struct LauncherView: View {
                             Text(query.isEmpty
                                  ? "\(contexts.count)"
                                  : "\(matches.count) of \(contexts.count)")
-                                .font(.system(size: 11.5))
+                                .font(.system(size: 12.5))
                                 .monospacedDigit()
                                 .foregroundStyle(Theme.text3)
                         }
                     }
                     Text("Every window is one cluster, in that cluster’s color.")
-                        .font(.system(size: 12.5))
+                        .font(.system(size: 13.5))
                         .foregroundStyle(Theme.text2)
                 }
                 .padding(.top, 14)
@@ -78,11 +78,11 @@ struct LauncherView: View {
                 if searchable && loadError == nil {
                     HStack(spacing: 7) {
                         Image(systemName: "magnifyingglass")
-                            .font(.system(size: 11))
+                            .font(.system(size: 12))
                             .foregroundStyle(Theme.text3)
                         TextField("Filter clusters…", text: $query)
                             .textFieldStyle(.plain)
-                            .font(.system(size: 13))
+                            .font(.system(size: 14))
                             .focused($searchFocused)
                             .onSubmit { openHighlighted() }
                             .onChange(of: query) { _, _ in highlighted = 0 }
@@ -96,10 +96,10 @@ struct LauncherView: View {
                 if let loadError {
                     VStack(alignment: .leading, spacing: 8) {
                         Label("Can't read your kubeconfig", systemImage: "exclamationmark.triangle")
-                            .font(.system(size: 13, weight: .semibold))
+                            .font(.system(size: 14, weight: .semibold))
                             .foregroundStyle(Theme.warn)
                         Text(loadError)
-                            .font(.system(size: 11.5, design: .monospaced))
+                            .font(.system(size: 12.5, design: .monospaced))
                             .foregroundStyle(Theme.text2)
                     }
                     .padding(16)
@@ -107,7 +107,7 @@ struct LauncherView: View {
                     .background(Theme.soft(Theme.warn), in: RoundedRectangle(cornerRadius: 12))
                 } else if matches.isEmpty {
                     Text("No cluster matches “\(query)”.")
-                        .font(.system(size: 13))
+                        .font(.system(size: 14))
                         .foregroundStyle(Theme.text2)
                         .padding(.top, 6)
                 } else {
@@ -221,12 +221,12 @@ struct ContextCardRow: View {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 8) {
                         Text(verbatim: ResourceNameText.wrappable(card.id))
-                            .font(.system(size: 13.5, weight: .semibold))
+                            .font(.system(size: 14.5, weight: .semibold))
                             .foregroundStyle(Theme.text)
                             .wholeClusterName(card.id)
                         if isCurrent {
                             Text("current")
-                                .font(.system(size: 10.5, weight: .semibold))
+                                .font(.system(size: 11.5, weight: .semibold))
                                 .foregroundStyle(Theme.text2)
                                 .fixedSize()
                                 .padding(.horizontal, 6)
@@ -237,7 +237,7 @@ struct ContextCardRow: View {
                     }
                     if !card.server.isEmpty {
                         Text(card.server)
-                            .font(.system(size: 11, design: .monospaced))
+                            .font(.system(size: 12, design: .monospaced))
                             .foregroundStyle(Theme.text3)
                             .lineLimit(1)
                             .truncationMode(.middle)
@@ -247,7 +247,7 @@ struct ContextCardRow: View {
                 .frame(minHeight: 32)
                 Spacer(minLength: 0)
                 Image(systemName: "arrow.right")
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(Theme.text3)
                     .opacity(lit ? 1 : 0)
                     .offset(x: lit ? 0 : -4)

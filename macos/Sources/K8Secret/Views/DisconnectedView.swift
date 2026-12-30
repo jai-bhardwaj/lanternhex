@@ -41,14 +41,14 @@ struct DisconnectedView: View {
             // the actual message is the debugging clue, so it gets the frame.
             if let missing = state.missingContext {
                 Text("The cluster \"\(missing)\" is not in the login file in use now. \(AppConstants.appName) does not go to another one by itself.")
-                    .font(.system(size: 12.5))
+                    .font(.system(size: 13.5))
                     .foregroundStyle(Theme.text2)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity)
             } else {
                 Text(message)
-                    .font(.system(size: 12, design: .monospaced))
+                    .font(.system(size: 13, design: .monospaced))
                     .multilineTextAlignment(.leading)
                     .padding(.horizontal, 14)
                     .padding(.vertical, 10)
@@ -64,7 +64,7 @@ struct DisconnectedView: View {
             if !state.availableContexts.isEmpty {
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Pick a cluster to connect")
-                        .font(.system(size: 12, design: .monospaced))
+                        .font(.system(size: 13, design: .monospaced))
                         .foregroundStyle(Theme.text2)
 
                     VStack(spacing: 4) {
@@ -78,17 +78,17 @@ struct DisconnectedView: View {
                             } label: {
                                 HStack(spacing: 10) {
                                     Image(systemName: "server.rack")
-                                        .font(.system(size: 13))
+                                        .font(.system(size: 14))
                                         .foregroundStyle(Theme.text2)
                                         .frame(width: 20)
 
                                     Text(verbatim: ResourceNameText.wrappable(ctx))
-                                        .font(.system(size: 12, weight: .medium, design: .monospaced))
+                                        .font(.system(size: 13, weight: .medium, design: .monospaced))
                                         .wholeClusterName(ctx)
                                         .frame(maxWidth: .infinity, alignment: .leading)
 
                                     Image(systemName: "arrow.right.circle")
-                                        .font(.system(size: 14))
+                                        .font(.system(size: 15))
                                         .foregroundStyle(Theme.text3)
                                 }
                                 .padding(.horizontal, 12)
@@ -125,7 +125,7 @@ struct DisconnectedView: View {
             Task { await state.connect() }
         } label: {
             Label("Retry", systemImage: "arrow.clockwise")
-                .font(.system(size: 13, weight: .semibold))
+                .font(.system(size: 14, weight: .semibold))
         }
         .buttonStyle(Theme.PrimaryPill())
         .keyboardShortcut(.defaultAction)   // Return retries
@@ -148,7 +148,7 @@ struct DisconnectedView: View {
                 .frame(width: 20)
                 .foregroundStyle(Theme.text2)
             Text(text)
-                .font(.system(size: 12, design: .monospaced))
+                .font(.system(size: 13, design: .monospaced))
                 .foregroundStyle(Theme.text2)
                 .textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)

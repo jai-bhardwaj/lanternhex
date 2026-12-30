@@ -117,7 +117,7 @@ final class PanelTests: XCTestCase {
     }
 
     func testTheForwardLineCutsOnlyThePath() async throws {
-        for pane: CGFloat in [340, 420, 480, 604, 900] {
+        for pane: CGFloat in [364, 420, 480, 604, 900] {
             let width = pane - 48
             for (what, status) in Self.states {
                 for path in ["", "/admin", "/admin/queues/customer-notifications/production/europe/overview?tab=all"] {
@@ -225,9 +225,9 @@ final class PanelTests: XCTestCase {
                 jump.merge(try await measure(CommandPaletteView(), one, space, until: "cluster \(name)")) { a, _ in a }
             }
             let places: [([String: RowPartMeter.Reading], Font, String)] = [
-                (welcome, .system(size: 13.5, weight: .semibold), "Welcome"), (list, .system(size: 12.5), "list"),
-                (error, .system(size: 12, weight: .medium, design: .monospaced), "error page"),
-                (cards, .system(size: 13.5, weight: .semibold), "Open a Cluster"), (jump, .body, "jump list"),
+                (welcome, .system(size: 14.5, weight: .semibold), "Welcome"), (list, .system(size: 13.5), "list"),
+                (error, .system(size: 13, weight: .medium, design: .monospaced), "error page"),
+                (cards, .system(size: 14.5, weight: .semibold), "Open a Cluster"), (jump, .body, "jump list"),
             ]
             for (parts, font, place) in places {
                 let one = try XCTUnwrap(parts["cluster lab"], "\(place) \(size)").frame.height

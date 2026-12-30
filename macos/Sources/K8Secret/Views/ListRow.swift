@@ -9,28 +9,30 @@ enum ListMetrics {
     static let textStart: CGFloat = edge + lead
     /// Title, filter field, dot, age and separators keep this far from both sides.
     static let edge: CGFloat = 18
+    /// The least a list gets beside a detail pane.
+    static let narrowest: CGFloat = 364
     /// The list itself keeps 8 of `edge` free on both sides; the row adds the rest.
     static let rowPadding: CGFloat = 10
     static let columnGap: CGFloat = 6
-    static let ageWidth: CGFloat = 36
+    static let ageWidth: CGFloat = 39
     /// A namespace beside the columns needs this much; with less it gets a line.
     static let namespaceBeside: CGFloat = 120
 
     // The columns of line 2, each at the same place in every row. The narrowest
-    // list has 286 for them, so all of them fit at every width.
-    static let status: CGFloat = 72
-    static let ready: CGFloat = 44
+    // list has 310 for them, so all of them fit at every width.
+    static let status: CGFloat = 78
+    static let ready: CGFloat = 48
     /// Deployments run to four digits on both sides, "1000/1200".
-    static let replicas: CGFloat = 64
-    static let restarts: CGFloat = 42
-    static let cpu: CGFloat = 46
-    static let memory: CGFloat = 56
-    static let schedule: CGFloat = 134
-    static let lastRun: CGFloat = 64
-    static let serviceType: CGFloat = 78
-    static let clusterIP: CGFloat = 98
-    static let ports: CGFloat = 96
-    static let keys: CGFloat = 72
+    static let replicas: CGFloat = 70
+    static let restarts: CGFloat = 46
+    static let cpu: CGFloat = 50
+    static let memory: CGFloat = 61
+    static let schedule: CGFloat = 146
+    static let lastRun: CGFloat = 70
+    static let serviceType: CGFloat = 84
+    static let clusterIP: CGFloat = 107
+    static let ports: CGFloat = 105
+    static let keys: CGFloat = 78
 
     static let pods = total(status, ready, restarts, cpu, memory)
     static let deployments = total(status, replicas, cpu, memory)
@@ -45,7 +47,7 @@ enum ListMetrics {
 
     /// The width of the list beside a detail pane.
     @MainActor static func listWidth(window: CGFloat, sidebar: CGFloat) -> CGFloat {
-        min(520, max(340, (window - sidebar) * 0.4)).rounded() + scroller
+        min(520, max(narrowest, (window - sidebar) * 0.4)).rounded() + scroller
     }
 
     /// Scroll bars that are always shown (a mouse, or the setting "Always")
@@ -78,7 +80,7 @@ final class ScrollBarWidth {
     }
 }
 
-private struct ListRowsWidthKey: EnvironmentKey { static let defaultValue: CGFloat = 340 }
+private struct ListRowsWidthKey: EnvironmentKey { static let defaultValue: CGFloat = ListMetrics.narrowest }
 extension EnvironmentValues {
     /// The width the list has for its rows, without the scroll bar.
     var listRowsWidth: CGFloat {
@@ -115,7 +117,7 @@ struct ListRow<Columns: View>: View {
 
     private var nameText: some View {
         Text(verbatim: name)
-            .font(.system(size: 13, weight: .semibold))
+            .font(.system(size: 14, weight: .semibold))
             .foregroundStyle(Theme.text)
             .lineLimit(1)
             .truncationMode(.middle)
@@ -126,7 +128,7 @@ struct ListRow<Columns: View>: View {
 
     private var ageText: some View {
         Text(verbatim: age)
-            .font(.system(size: 11))
+            .font(.system(size: 12))
             .monospacedDigit()
             .foregroundStyle(Theme.text3)
             .lineLimit(1)
@@ -143,7 +145,7 @@ struct ListRow<Columns: View>: View {
                 ageText
             }
             .frame(height: 18)
-            if let namespace { namespaceText(namespace).frame(height: 14) }
+            if let namespace { namespaceText(namespace).frame(height: 15) }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(spoken)
@@ -175,9 +177,9 @@ struct ListRow<Columns: View>: View {
                             .frame(maxWidth: .infinity, alignment: .trailing)
                     }
                 }
-                .frame(height: 16)
+                .frame(height: 17)
                 if let namespace, !beside {
-                    namespaceText(namespace).frame(height: 14)
+                    namespaceText(namespace).frame(height: 15)
                 }
             }
         }
@@ -187,7 +189,7 @@ struct ListRow<Columns: View>: View {
 
     private func namespaceText(_ namespace: String) -> some View {
         Text(verbatim: namespace)
-            .font(.system(size: 11))
+            .font(.system(size: 12))
             .foregroundStyle(Theme.text2)
             .lineLimit(1)
             .truncationMode(.middle)
@@ -206,7 +208,7 @@ struct RowStatus: View {
 
     var body: some View {
         Text(verbatim: text)
-            .font(.system(size: isWell ? 11 : 10.5, weight: isWell ? .regular : .semibold))
+            .font(.system(size: isWell ? 12 : 11.5, weight: isWell ? .regular : .semibold))
             .lineLimit(1)
             // "Suspended" is half a point wider than the column.
             .minimumScaleFactor(0.93)
@@ -233,9 +235,9 @@ struct RowNumber: View {
     var body: some View {
         HStack(spacing: 3) {
             if !text.isEmpty {
-                if let icon { Image(systemName: icon).font(.system(size: 9)) }
+                if let icon { Image(systemName: icon).font(.system(size: 10)) }
                 Text(verbatim: text)
-                    .font(.system(size: 10.5, weight: .medium, design: .monospaced))
+                    .font(.system(size: 11.5, weight: .medium, design: .monospaced))
                     .lineLimit(1)
                     // PodMetrics keeps numbers short enough for their column.
                     // If one is longer after all it is set smaller, for a cut
@@ -264,7 +266,7 @@ struct RowText: View {
 
     var body: some View {
         let shown = Text(verbatim: text)
-            .font(.system(size: mono ? 10.5 : 11, weight: mono ? .medium : .regular, design: mono ? .monospaced : .default))
+            .font(.system(size: mono ? 11.5 : 12, weight: mono ? .medium : .regular, design: mono ? .monospaced : .default))
             .foregroundStyle(Theme.text2)
             .lineLimit(1)
             .truncationMode(cut)

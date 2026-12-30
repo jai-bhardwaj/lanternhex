@@ -22,7 +22,7 @@ struct LoadingList: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text("Reading \(what)…")
-                .font(.system(size: 12))
+                .font(.system(size: 13))
                 .foregroundStyle(Theme.text2)
                 .padding(.bottom, 14)
             ForEach(Self.widths.indices, id: \.self) { i in
@@ -70,7 +70,7 @@ struct LoadingOverview: View {
                         .font(.system(size: 32, weight: .light))
                         .foregroundStyle(Theme.text)
                     Text(sentence)
-                        .font(.system(size: 13))
+                        .font(.system(size: 14))
                         .foregroundStyle(Theme.text2)
                 }
                 Canvas { context, _ in
@@ -99,7 +99,7 @@ struct LoadingKeys: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(verbatim: "Reading \(what)…").font(.system(size: 12)).foregroundStyle(Theme.text2).padding(.bottom, 14)
+            Text(verbatim: "Reading \(what)…").font(.system(size: 13)).foregroundStyle(Theme.text2).padding(.bottom, 14)
             ForEach(0..<5, id: \.self) { i in
                 HStack(spacing: 40) {
                     SkeletonBar(width: [130, 96, 150, 110, 84][i])

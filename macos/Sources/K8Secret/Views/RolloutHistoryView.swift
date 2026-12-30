@@ -48,7 +48,7 @@ struct RolloutHistoryView: View {
 
     private func note(_ text: String) -> some View {
         Text(verbatim: text)
-            .font(.system(size: 12))
+            .font(.system(size: 13))
             .foregroundStyle(Theme.text2)
             .fixedSize(horizontal: false, vertical: true)
     }
@@ -61,14 +61,14 @@ struct RolloutHistoryView: View {
                 VStack(alignment: .leading, spacing: 8) {
                     FlowLine(spacing: 10) {
                         Text(verbatim: Rollouts.title(of: rollout, before: before))
-                            .font(.system(size: 14, weight: .semibold))
+                            .font(.system(size: 15, weight: .semibold))
                             .foregroundStyle(Theme.text)
                             .lineLimit(1)
                             .truncationMode(.middle)
                             .tip(rollout.images.joined(separator: "\n"))
                             .rowPart("rollout \(rollout.revision)")
                         Text(verbatim: when(rollout))
-                            .font(.system(size: 12))
+                            .font(.system(size: 13))
                             .foregroundStyle(Theme.text2)
                         if i == 0 {
                             StatusPill(text: "Current", color: rollout.readyReplicas < rollout.replicas ? (rollout.readyReplicas == 0 ? Theme.bad : Theme.warn) : Theme.ok)

@@ -22,7 +22,7 @@ struct StatusPill: View {
                 Circle().fill(color).frame(width: 5, height: 5)
             }
             Text(text)
-                .font(.system(size: 10.5, weight: .semibold))
+                .font(.system(size: 11.5, weight: .semibold))
                 .lineLimit(1)
         }
         .fixedSize()
@@ -52,9 +52,9 @@ struct MetricChip: View {
     var body: some View {
         HStack(spacing: 4) {
             Image(systemName: icon)
-                .font(.system(size: 9))
+                .font(.system(size: 10))
             Text(text)
-                .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                .font(.system(size: 11.5, weight: .semibold, design: .monospaced))
                 .lineLimit(1)
                 .truncationMode(truncates ? .middle : .tail)
             if let pressure {
@@ -63,7 +63,7 @@ struct MetricChip: View {
                 // which is where colouring the healthy case went wrong.
                 let level = pressure > 85 ? Theme.bad : (pressure > 60 ? Theme.warn : Theme.ok)
                 Text("R\(pressure)%")
-                    .font(.system(size: 10, weight: .bold, design: .monospaced))
+                    .font(.system(size: 11, weight: .bold, design: .monospaced))
                     .padding(.horizontal, 4)
                     .padding(.vertical, 0.5)
                     .foregroundStyle(level)
@@ -90,7 +90,7 @@ struct NamespaceBadge: View {
 
     var body: some View {
         Text(name)
-            .font(.system(size: 10, weight: .medium, design: .monospaced))
+            .font(.system(size: 11, weight: .medium, design: .monospaced))
             .padding(.horizontal, 5)
             .padding(.vertical, 1.5)
             .foregroundStyle(Theme.text2)
@@ -105,7 +105,7 @@ struct NamespaceBadge: View {
 struct StatCard: View {
     /// Every stat card is this tall, so a row of them reads as one grid
     /// whatever the label or value.
-    static let height: CGFloat = 78
+    static let height: CGFloat = 80
     let label: String
     let value: String
     /// The prototype's `<small>` inside the value — "3 / 5", where the total
@@ -122,7 +122,7 @@ struct StatCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
             Text(label)
-                .font(.system(size: 11.5, weight: .medium))
+                .font(.system(size: 12.5, weight: .medium))
                 .foregroundStyle(Theme.text2)
                 .lineLimit(1)
                 .minimumScaleFactor(0.85)
@@ -131,7 +131,7 @@ struct StatCard: View {
                 .font(.system(size: 19, weight: .bold, design: mono ? .monospaced : .default))
                 .foregroundStyle(valueColor ?? Theme.text)
              + Text(suffix ?? "")
-                .font(.system(size: 11.5, weight: .medium))
+                .font(.system(size: 12.5, weight: .medium))
                 .foregroundStyle(Theme.text3))
                 .kerning(-0.3)
                 .monospacedDigit()
@@ -176,7 +176,7 @@ struct PaneHeader<Trailing: View>: View {
     @ViewBuilder
     private func subtitleText(_ words: String) -> some View {
         let text = Text(verbatim: words)
-            .font(.system(size: 13))
+            .font(.system(size: 14))
             .lineLimit(1)
             .truncationMode(.middle)
         if let changeScope {
@@ -229,7 +229,7 @@ struct PageTitle: View {
                 .rowPart("title")
                 .frame(height: 32)
             Text(verbatim: subtitle)
-                .font(.system(size: 11.5))
+                .font(.system(size: 12.5))
                 .foregroundStyle(Theme.text2)
                 .lineLimit(1)
                 .truncationMode(.middle)
@@ -277,7 +277,7 @@ struct FilterField: View {
     var body: some View {
         TextField(prompt, text: $text)
             .textFieldStyle(.plain)
-            .font(.system(size: 12))
+            .font(.system(size: 13))
             .padding(.horizontal, 10)
             .padding(.vertical, 5.5)
             .background(Theme.inset, in: RoundedRectangle(cornerRadius: 7))
@@ -406,7 +406,7 @@ struct FavouriteRow: ViewModifier {
                 state.toggleFavourite(kind, namespace: namespace, name: name)
             } label: {
                 Image(systemName: starred ? "star.fill" : "star")
-                    .font(.system(size: 10, weight: .semibold))
+                    .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(starred ? Theme.warn : Theme.text3)
                     .frame(width: 14, height: 20)
                     .contentShape(Rectangle())
@@ -423,7 +423,7 @@ struct FavouriteRow: ViewModifier {
 extension View {
     /// The heading of a part of a page: a plain word in sentence case.
     func sectionLabel() -> some View {
-        font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.text)
+        font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.text)
     }
 
     func vnextRow(isSelected: Bool, hoverKey: String? = nil) -> some View {
@@ -488,9 +488,9 @@ struct EmptyPane: View {
                 .font(.system(size: 26))
                 .foregroundStyle(Theme.text3)
             Text(title)
-                .font(.system(size: 13.5, weight: .bold))
+                .font(.system(size: 14.5, weight: .bold))
             Text(message)
-                .font(.system(size: 12))
+                .font(.system(size: 13))
                 .foregroundStyle(Theme.text2)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: 340)
@@ -557,7 +557,7 @@ struct UnderlineTabBar<Tab: Hashable>: View {
         var body: some View {
             Button(action: action) {
                 Text(label)
-                    .font(.system(size: 12.5, weight: .semibold))
+                    .font(.system(size: 13.5, weight: .semibold))
                     .foregroundStyle(isActive ? Color.primary : (hovering ? Theme.text2 : Theme.text3))
                     .padding(.horizontal, 13)
                     .padding(.top, 7)
@@ -697,7 +697,7 @@ struct RolloutBanner: View {
                 nameText
                 sentenceText
             }
-            .font(.system(size: 12.5))
+            .font(.system(size: 13.5))
             .foregroundStyle(Theme.text)
             .frame(maxWidth: .infinity, alignment: .leading)
 
@@ -711,7 +711,7 @@ struct RolloutBanner: View {
                         .contentTransition(.numericText())
                 }
             }
-            .font(.system(size: 12.5, weight: .bold))
+            .font(.system(size: 13.5, weight: .bold))
             .monospacedDigit()
             .foregroundStyle(accent)
             .fixedSize()
@@ -719,7 +719,7 @@ struct RolloutBanner: View {
             if let onDismiss {
                 Button(action: onDismiss) {
                     Image(systemName: "xmark")
-                        .font(.system(size: 9, weight: .bold))
+                        .font(.system(size: 10, weight: .bold))
                         .foregroundStyle(Theme.text3)
                         .contentShape(Rectangle())
                 }
@@ -765,7 +765,7 @@ struct DetailBreadcrumb: View {
             Text("/").fixedSize()
             Text(type).fixedSize()
         }
-        .font(.system(size: 11))
+        .font(.system(size: 12))
         .foregroundStyle(Theme.text3)
         .lineLimit(1)
         .truncationMode(.middle)
@@ -775,7 +775,7 @@ struct DetailBreadcrumb: View {
 
 /// The prototype's SPEC/PLACEMENT row: muted label column, mono value.
 struct KVDetailRow: View {
-    static let labelWidth: CGFloat = 170
+    static let labelWidth: CGFloat = 184
     let label: String
     let value: String
     /// For numbers, addresses and versions: "…500m" read as another number, so
@@ -804,11 +804,11 @@ struct KVDetailRow: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
             Text(label)
-                .font(.system(size: 12.5))
+                .font(.system(size: 13.5))
                 .foregroundStyle(Theme.text3)
                 .frame(width: Self.labelWidth, alignment: .leading)
             valueText
-                .font(.system(size: 12.5, design: .monospaced))
+                .font(.system(size: 13.5, design: .monospaced))
                 .foregroundStyle(Theme.text)
                 .textSelection(.enabled)
                 .rowPart("value \(label)")

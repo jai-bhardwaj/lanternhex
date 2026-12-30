@@ -56,17 +56,17 @@ struct BulkImportSheet: View {
             VStack(alignment: .leading, spacing: 4) {
                 HStack {
                     Text("Paste data")
-                        .font(.system(size: 11.5, weight: .medium))
+                        .font(.system(size: 12.5, weight: .medium))
                         .foregroundStyle(Theme.text2)
                     Spacer()
                     if !input.isEmpty {
                         Text(verbatim: "\(input.components(separatedBy: "\n").count) lines")
-                            .font(.system(size: 10.5))
+                            .font(.system(size: 11.5))
                             .foregroundStyle(Theme.text3)
                     }
                 }
                 TextEditor(text: $input)
-                    .font(.system(size: 12.5, design: .monospaced))
+                    .font(.system(size: 13.5, design: .monospaced))
                     .frame(minHeight: 60, idealHeight: 160, maxHeight: 160)
                     .padding(4)
                     .background(.quaternary, in: RoundedRectangle(cornerRadius: 6))
@@ -80,7 +80,7 @@ struct BulkImportSheet: View {
             // pushed the buttons out of the window.
             VStack(alignment: .leading, spacing: 4) {
                 Text(verbatim: parsedPairs.isEmpty ? "Preview" : "Preview of \(parsedPairs.count) key\(parsedPairs.count == 1 ? "" : "s")")
-                    .font(.system(size: 11, weight: .bold))
+                    .font(.system(size: 12, weight: .bold))
                     .foregroundStyle(Theme.text2)
 
                 ScrollView { preview.frame(maxWidth: .infinity, alignment: .leading) }
@@ -129,7 +129,7 @@ struct BulkImportSheet: View {
 
     private var modeHint: some View {
         Text(mode == .merge ? "Keeps your other keys" : "Removes your other keys")
-            .font(.system(size: 11))
+            .font(.system(size: 12))
             .foregroundStyle(Theme.text2)
             .fixedSize()
             .rowPart("mode hint")
@@ -139,12 +139,12 @@ struct BulkImportSheet: View {
     private var preview: some View {
         if let error = parseError {
             Label(error, systemImage: "exclamationmark.triangle.fill")
-                .font(.system(size: 11))
+                .font(.system(size: 12))
                 .foregroundStyle(Theme.bad)
                 .padding(8)
         } else if parsedPairs.isEmpty {
             Text("The keys found in your data appear here.")
-                .font(.system(size: 11))
+                .font(.system(size: 12))
                 .foregroundStyle(Theme.text3)
                 .padding(8)
         } else {
@@ -152,7 +152,7 @@ struct BulkImportSheet: View {
                 ForEach(parsedPairs, id: \.0) { key, value in
                     HStack {
                         Text(key)
-                            .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                            .font(.system(size: 12, weight: .semibold, design: .monospaced))
                             .foregroundStyle(accent)
                             .lineLimit(1)
                             .truncationMode(.tail)
@@ -163,7 +163,7 @@ struct BulkImportSheet: View {
                         // read in the field above.
                         Text(KVRow.mask(value))
                             .accessibilityLabel("Value hidden for \(key)")
-                            .font(.system(size: 11, design: .monospaced))
+                            .font(.system(size: 12, design: .monospaced))
                             .foregroundStyle(.primary)
                             .lineLimit(1)
                         Spacer()

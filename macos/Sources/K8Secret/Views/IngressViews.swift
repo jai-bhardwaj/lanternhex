@@ -118,14 +118,14 @@ struct IngressDetailView: View {
                 Text("Path")
                 Text("Service")
             }
-            .font(.system(size: 11.5, weight: .medium))
+            .font(.system(size: 12.5, weight: .medium))
             .foregroundStyle(Theme.text3)
             .padding(.bottom, 6)
             ForEach(Array(ing.rules.enumerated()), id: \.offset) { i, rule in
                 if i > 0 { Divider() }
                 PathColumns {
                     Text(verbatim: rule.host)
-                        .font(.system(size: 11, design: .monospaced))
+                        .font(.system(size: 12, design: .monospaced))
                         .foregroundStyle(Theme.text2)
                         .lineLimit(1)
                         .truncationMode(.middle)
@@ -134,7 +134,7 @@ struct IngressDetailView: View {
                     Text(verbatim: rule.path)
                         .lineLimit(1)
                         .truncationMode(.tail)
-                        .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                        .font(.system(size: 12, weight: .semibold, design: .monospaced))
                         .tip(rule.path)
                         .rowPart("path \(i)")
                     // The backend service is a link, not a label: routing
@@ -143,7 +143,7 @@ struct IngressDetailView: View {
                         jumpToService(rule.serviceName)
                     } label: {
                         Text("\(rule.serviceName):\(String(rule.servicePort))")
-                            .font(.system(size: 11, design: .monospaced))
+                            .font(.system(size: 12, design: .monospaced))
                             .lineLimit(1)
                             .truncationMode(.middle)
                     }
@@ -155,7 +155,7 @@ struct IngressDetailView: View {
             }
             if ing.rules.isEmpty {
                 Text("No rules, so this ingress routes nothing.")
-                    .font(.system(size: 11))
+                    .font(.system(size: 12))
                     .foregroundStyle(Theme.warn)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.vertical, 7)
@@ -224,7 +224,7 @@ struct KVGrid: View {
                 GridRow {
                     Text(row.0)
                         .foregroundStyle(Theme.text2)
-                        .font(.system(size: 12))
+                        .font(.system(size: 13))
                         .gridColumnAlignment(.leading)
                     Text(row.1)
                         .font(row.2 ? .system(.callout, design: .monospaced) : .callout)

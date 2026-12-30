@@ -111,7 +111,7 @@ struct LanternsView: View {
                                 open(group.pods[i])
                             }
                             Text(verbatim: group.space)
-                                .font(.system(size: 11.5))
+                                .font(.system(size: 12.5))
                                 .foregroundStyle(Theme.text2)
                                 .lineLimit(1)
                                 .truncationMode(.middle)
@@ -123,7 +123,7 @@ struct LanternsView: View {
             }
             // Always there, so that nothing moves when the pointer comes in.
             Text(verbatim: caption(byNamespace: pods.count > Self.most || groups.count > Self.mostSpaces))
-                .font(.system(size: 11.5))
+                .font(.system(size: 12.5))
                 .foregroundStyle(under?.state == .broken ? Theme.bad : Theme.text3)
                 .lineLimit(1)
                 .truncationMode(.middle)
@@ -187,7 +187,7 @@ private struct CombView: View {
             context.fill(shape, with: .color(.black.opacity(dark ? (hovered ? 0.44 : 0.28) : (hovered ? 0.26 : 0.16))))
             context.stroke(shape, with: .color(Theme.bad), lineWidth: 1.5)
             if let number = lantern.number {
-                context.draw(Text(verbatim: number > 999 ? "999+" : "\(number)").font(.system(size: number > 99 ? 10.5 : 14, weight: .semibold))
+                context.draw(Text(verbatim: number > 999 ? "999+" : "\(number)").font(.system(size: number > 99 ? 11.5 : 15, weight: .semibold))
                     .foregroundStyle(Theme.text), at: c)
             } else {
                 let arm = radius * 0.24

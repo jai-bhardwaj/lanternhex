@@ -26,7 +26,7 @@ struct ServiceForwardLine: View {
             }
             if forward?.status == .failed, let reason = forward?.error {
                 Text(verbatim: reason)
-                    .font(.system(size: 11, design: .monospaced))
+                    .font(.system(size: 12, design: .monospaced))
                     .foregroundStyle(Theme.text2)
                     .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
@@ -77,7 +77,7 @@ struct ServiceForwardLine: View {
                                 .rowPart("forward path")
                         }
                     }
-                    .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                    .font(.system(size: 12, weight: .semibold, design: .monospaced))
                 }
                 .modifier(ForwardBox(color: Theme.ok))
             }
@@ -87,7 +87,7 @@ struct ServiceForwardLine: View {
 
             Button(action: stop) {
                 Image(systemName: "xmark")
-                    .font(.system(size: 9, weight: .bold))
+                    .font(.system(size: 10, weight: .bold))
                     .foregroundStyle(Theme.text2)
                     .frame(width: 20, height: 20)
                     .contentShape(Rectangle())
@@ -103,7 +103,7 @@ struct ServiceForwardLine: View {
         HStack(spacing: 6) {
             Circle().fill(Theme.warn).frame(width: 6, height: 6)
             Text(text)
-                .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                .font(.system(size: 12, weight: .semibold, design: .monospaced))
         }
         .fixedSize()
         .modifier(ForwardBox(color: Theme.warn))
@@ -114,8 +114,8 @@ struct ServiceForwardLine: View {
     private func button(_ title: String, icon: String, color: Color, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 6) {
-                Image(systemName: icon).font(.system(size: 11, weight: .semibold))
-                Text(title).font(.system(size: 12, weight: .semibold))
+                Image(systemName: icon).font(.system(size: 12, weight: .semibold))
+                Text(title).font(.system(size: 13, weight: .semibold))
             }
             .fixedSize()
             .modifier(ForwardBox(color: color))
@@ -145,12 +145,12 @@ private struct ForwardBox: ViewModifier {
 struct ServicePortCard: View {
     /// Below this width of the pane every port takes two lines.
     static let oneLineFrom: CGFloat = 480
-    static let box: CGFloat = 58
+    static let box: CGFloat = 63
 
-    /// The width of a service's Target boxes. A number fits into 58; a name, up to
+    /// The width of a service's Target boxes. A number fits into 63; a name, up to
     /// 15 letters, is there to be read and compared, so the box grows for it.
     static func targetBox(_ ports: [ServicePort]) -> CGFloat {
-        let font = NSFont.monospacedSystemFont(ofSize: 12, weight: .semibold)
+        let font = NSFont.monospacedSystemFont(ofSize: 13, weight: .semibold)
         let widest = ports.map { ($0.targetPort as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0
         return max(box, ceil(widest) + 10)
     }
@@ -159,7 +159,7 @@ struct ServicePortCard: View {
     /// would leave the name less than 60.
     static func takesTwoLines(_ ports: [ServicePort], pane: CGFloat) -> Bool {
         let boxes = box + 16 + targetBox(ports) + (ports.contains { $0.nodePort != nil } ? 16 + box : 0)
-        let name = pane - 2 * DetailMetrics.edge - 20 - boxes - 84 - 38 - 3 * 8
+        let name = pane - 2 * DetailMetrics.edge - 20 - boxes - 91 - 42 - 3 * 8
         return pane < oneLineFrom || name < 60
     }
 
@@ -193,7 +193,7 @@ struct ServicePortCard: View {
 
     private var name: some View {
         Text(verbatim: port.name)
-            .font(.system(size: 12, weight: .medium, design: .monospaced))
+            .font(.system(size: 13, weight: .medium, design: .monospaced))
             .lineLimit(1)
             .truncationMode(.tail)
             .rowPart(port.name.isEmpty ? nil : "port name \(port.port)")
@@ -219,7 +219,7 @@ struct ServicePortCard: View {
 
     private var arrow: some View {
         Image(systemName: "arrow.right")
-            .font(.system(size: 9))
+            .font(.system(size: 10))
             .foregroundStyle(Theme.text3)
             .frame(width: 10)
             .accessibilityHidden(true)
@@ -228,12 +228,12 @@ struct ServicePortCard: View {
     private func numberBox(_ value: String, color: Color, label: String, width: CGFloat = box) -> some View {
         VStack(spacing: 1) {
             Text(verbatim: value)
-                .font(.system(size: 12, weight: .semibold, design: .monospaced))
+                .font(.system(size: 13, weight: .semibold, design: .monospaced))
                 .foregroundStyle(color)
                 .fixedSize()
                 .rowPart("port \(label) \(port.port)")
             Text(label)
-                .font(.system(size: 10.5))
+                .font(.system(size: 11.5))
                 .foregroundStyle(Theme.text2)
                 .fixedSize()
         }
@@ -246,14 +246,14 @@ struct ServicePortCard: View {
 
     private var transport: some View {
         Text(verbatim: port.protocol_)
-            .font(.system(size: 11, weight: .medium, design: .monospaced))
+            .font(.system(size: 12, weight: .medium, design: .monospaced))
             .foregroundStyle(Theme.text2)
             .fixedSize()
             .padding(.horizontal, 5)
             .padding(.vertical, 2)
             .background(.quaternary, in: RoundedRectangle(cornerRadius: 6))
             .rowPart("port transport \(port.port)")
-            .frame(width: 38, alignment: .trailing)
+            .frame(width: 42, alignment: .trailing)
     }
 
     /// Every state a forward can be in, always in the same column.
@@ -280,7 +280,7 @@ struct ServicePortCard: View {
             case .failed:
                 Button(action: start) {
                     HStack(spacing: 4) {
-                        Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 9)).foregroundStyle(Theme.bad)
+                        Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 10)).foregroundStyle(Theme.bad)
                         Text("retry")
                     }
                 }
@@ -296,14 +296,14 @@ struct ServicePortCard: View {
         }
         .fixedSize()
         .rowPart("port state \(port.port)")
-        .frame(width: 84, height: 22, alignment: .trailing)
+        .frame(width: 91, height: 23, alignment: .trailing)
     }
 
     private func word(_ text: String, _ color: Color, tip: String) -> some View {
         HStack(spacing: 3) {
             Circle().fill(Theme.warn).frame(width: 5, height: 5)
             Text(text)
-                .font(.system(size: 10.5, design: .monospaced))
+                .font(.system(size: 11.5, design: .monospaced))
                 .foregroundStyle(color)
         }
         .tip(tip)

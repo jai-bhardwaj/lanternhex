@@ -242,8 +242,8 @@ final class ListRowTests: XCTestCase {
             if button { Button("+ New") {}.buttonStyle(Theme.SoftPill()) }
         }
         .environment(\.rowPartMeter, meter)
-        .frame(width: 340 + ListMetrics.scroller))
-        host.frame = NSRect(x: 0, y: 0, width: 340 + ListMetrics.scroller, height: 100)
+        .frame(width: ListMetrics.narrowest + ListMetrics.scroller))
+        host.frame = NSRect(x: 0, y: 0, width: ListMetrics.narrowest + ListMetrics.scroller, height: 100)
         host.layoutSubtreeIfNeeded()
         return (host.fittingSize.height, meter)
     }
@@ -257,7 +257,7 @@ final class ListRowTests: XCTestCase {
                 heights.insert(height)
                 let place = "\(type.rawValue), \(subtitle)"
                 let words = try XCTUnwrap(meter.parts["subtitle"], place)
-                XCTAssertLessThanOrEqual(words.frame.maxX, 340 - ListMetrics.edge + 0.6, place)
+                XCTAssertLessThanOrEqual(words.frame.maxX, ListMetrics.narrowest - ListMetrics.edge + 0.6, place)
                 if subtitle == "7 in shop" {
                     XCTAssertGreaterThanOrEqual(words.frame.width, words.whole.width - 0.6, place)
                 }
@@ -281,10 +281,10 @@ final class ListRowTests: XCTestCase {
         state.selectedNamespace = K8sNamespace(id: "shop", name: "shop", status: "Active")
         state.selectedResourceType = .pods
         state.pods = pods("shop")
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 340, height: 500), styleMask: .borderless,
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: ListMetrics.narrowest, height: 500), styleMask: .borderless,
                               backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
-        let host = NSHostingView(rootView: PodsListView().environment(state).frame(width: 340, height: 500))
+        let host = NSHostingView(rootView: PodsListView().environment(state).frame(width: ListMetrics.narrowest, height: 500))
         window.contentView = host
         defer { window.contentView = nil; window.close() }
         func settle() async throws {
@@ -322,7 +322,7 @@ final class ListRowTests: XCTestCase {
         state.selectedResourceType = .pods
         struct Pane: View {
             var body: some View {
-                PodsListView().environment(\.listRowsWidth, 340).frame(width: 340 + ListMetrics.scroller, height: 500)
+                PodsListView().environment(\.listRowsWidth, ListMetrics.narrowest).frame(width: ListMetrics.narrowest + ListMetrics.scroller, height: 500)
             }
         }
         ScrollBars.use(.overlay)
@@ -339,10 +339,10 @@ final class ListRowTests: XCTestCase {
                 state.pods = (0..<count).map { pod("p-\($0)", ns: "shop") }
                 for _ in 0..<15 { host.layoutSubtreeIfNeeded(); try await Task.sleep(for: .milliseconds(20)) }
                 let place = "\(count) pods, \(style == .legacy ? "always shown" : "hides")"
-                XCTAssertGreaterThanOrEqual(try XCTUnwrap(ScrollBars.free(in: host)), 340, "\(place): the rows end before the bar")
+                XCTAssertGreaterThanOrEqual(try XCTUnwrap(ScrollBars.free(in: host)), ListMetrics.narrowest, "\(place): the rows end before the bar")
                 XCTAssertEqual(ScrollBars.taken(in: host), style == .legacy && count > 1 ? 15 : 0, place)
-                XCTAssertEqual(try XCTUnwrap(meter.parts["age"], place).frame.maxX, 340 - ListMetrics.edge, accuracy: 0.6, place)
-                XCTAssertEqual(try XCTUnwrap(meter.parts["filter"], place).frame.maxX, 340 - ListMetrics.edge, accuracy: 0.6, place)
+                XCTAssertEqual(try XCTUnwrap(meter.parts["age"], place).frame.maxX, ListMetrics.narrowest - ListMetrics.edge, accuracy: 0.6, place)
+                XCTAssertEqual(try XCTUnwrap(meter.parts["filter"], place).frame.maxX, ListMetrics.narrowest - ListMetrics.edge, accuracy: 0.6, place)
                 ends.insert(try XCTUnwrap(meter.parts["status"], place).frame.minX.rounded())
             }
         }
@@ -355,7 +355,7 @@ final class ListRowTests: XCTestCase {
         await ScrollBars.each { _ in
         let bar = ListMetrics.scroller
         XCTAssertEqual(bar, NSScroller.preferredScrollerStyle == .legacy ? 15 : 0)
-        for (window, sidebar, width) in [(860, 56, 340), (1100, 216, 354), (1100, 56, 418), (1500, 216, 514),
+        for (window, sidebar, width) in [(860, 56, 364), (1100, 216, 364), (1100, 56, 418), (1500, 216, 514),
                                          (1600, 216, 520), (2560, 216, 520)] as [(CGFloat, CGFloat, CGFloat)] {
             XCTAssertEqual(ListMetrics.listWidth(window: window, sidebar: sidebar), width + bar, "\(window)")
         }
@@ -363,7 +363,7 @@ final class ListRowTests: XCTestCase {
     }
 
     func testEveryColumnFitsTheNarrowestList() {
-        let room = 340 - ListMetrics.textStart - ListMetrics.edge
+        let room = ListMetrics.narrowest - ListMetrics.textStart - ListMetrics.edge
         for columns in [ListMetrics.pods, ListMetrics.deployments, ListMetrics.cronJobs, ListMetrics.services, ListMetrics.ingresses] {
             XCTAssertLessThanOrEqual(columns, room)
         }

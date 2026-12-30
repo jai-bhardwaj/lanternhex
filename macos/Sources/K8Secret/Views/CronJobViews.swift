@@ -150,15 +150,15 @@ struct CronJobDetailView: View {
                     .padding(.bottom, 4)
                 HStack(spacing: 12) {
                     Text("Started").frame(maxWidth: .infinity, alignment: .leading)
-                    Text("Result").frame(width: 100, alignment: .leading)
-                    Text("Duration").frame(width: 80, alignment: .leading)
+                    Text("Result").frame(width: 108, alignment: .leading)
+                    Text("Duration").frame(width: 86, alignment: .leading)
                 }
-                .font(.system(size: 11.5, weight: .medium))
+                .font(.system(size: 12.5, weight: .medium))
                 .foregroundStyle(Theme.text3)
                 ForEach(Array(runs)) { run in
                     HStack(spacing: 12) {
                         Text(run.startTime.map { formatAge($0) + " ago" } ?? "—")
-                            .font(.system(size: 12, design: .monospaced))
+                            .font(.system(size: 13, design: .monospaced))
                             .foregroundStyle(Theme.text)
                             .frame(maxWidth: .infinity, alignment: .leading)
                         Group {
@@ -170,11 +170,11 @@ struct CronJobDetailView: View {
                                 StatusPill(text: "Failed", color: Theme.bad)
                             }
                         }
-                        .frame(width: 100, alignment: .leading)
+                        .frame(width: 108, alignment: .leading)
                         Text(run.duration)
-                            .font(.system(size: 12, design: .monospaced))
+                            .font(.system(size: 13, design: .monospaced))
                             .foregroundStyle(Theme.text2)
-                            .frame(width: 80, alignment: .leading)
+                            .frame(width: 86, alignment: .leading)
                     }
                     .padding(.vertical, 3)
                 }
@@ -186,7 +186,7 @@ struct CronJobDetailView: View {
         Text(cj.suspended
              ? "Suspended: no scheduled run starts until you resume. What is running now finishes."
              : "Run now starts one extra job. The schedule stays as it is.")
-            .font(.system(size: 11))
+            .font(.system(size: 12))
             .foregroundStyle(Theme.text3)
     }
 

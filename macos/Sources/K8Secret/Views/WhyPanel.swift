@@ -27,16 +27,16 @@ struct WhyPanel: View {
                     .rowPart("why headline")
                 if let facts {
                     Text(verbatim: facts)
-                        .font(.system(size: 12.5))
+                        .font(.system(size: 13.5))
                         .foregroundStyle(Theme.bad)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
             if let words = pod.flatMap({ state.lastWords[$0.id] }) {
                 VStack(alignment: .leading, spacing: 5) {
-                    Text("Last line of its log").font(.system(size: 11.5)).foregroundStyle(Theme.text2)
+                    Text("Last line of its log").font(.system(size: 12.5)).foregroundStyle(Theme.text2)
                     Text(verbatim: words.line)
-                        .font(.system(size: 12, design: .monospaced))
+                        .font(.system(size: 13, design: .monospaced))
                         .foregroundStyle(Theme.text)
                         .textSelection(.enabled)
                         .lineLimit(4)
@@ -52,7 +52,7 @@ struct WhyPanel: View {
             if let before {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(verbatim: "What \(Rollouts.title(of: read[0], before: before)) changed")
-                        .font(.system(size: 11.5)).foregroundStyle(Theme.text2)
+                        .font(.system(size: 12.5)).foregroundStyle(Theme.text2)
                     RolloutChanges(changes: changes, most: Self.changesShown)
                 }
             }
@@ -121,9 +121,9 @@ struct RolloutChanges: View {
                         .lineLimit(1)
                         .truncationMode(.middle)
                         .tip(change.what)
-                        .frame(width: 150, alignment: .leading)
+                        .frame(width: 162, alignment: .leading)
                     Text(value(change))
-                        .font(.system(size: 12, design: .monospaced))
+                        .font(.system(size: 13, design: .monospaced))
                         .lineLimit(3)
                         .truncationMode(.middle)
                         .fixedSize(horizontal: false, vertical: true)
@@ -137,7 +137,7 @@ struct RolloutChanges: View {
                 Text("and \(changes.count - most) more").foregroundStyle(Theme.text2)
             }
         }
-        .font(.system(size: 12))
+        .font(.system(size: 13))
         .foregroundStyle(Theme.text2)
     }
 

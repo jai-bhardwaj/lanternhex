@@ -36,12 +36,12 @@ struct ShortcutsPanel: View {
 
     private func section(_ title: String, _ keys: [(String, String)]) -> some View {
         VStack(alignment: .leading, spacing: 9) {
-            Text(title).font(.system(size: 11.5, weight: .medium)).foregroundStyle(Theme.text2)
+            Text(title).font(.system(size: 12.5, weight: .medium)).foregroundStyle(Theme.text2)
             ForEach(keys, id: \.0) { key, does in
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
-                    KeyCap(key).frame(width: 76, alignment: .leading)
+                    KeyCap(key).frame(width: 84, alignment: .leading)
                     Text(does)
-                        .font(.system(size: 12.5))
+                        .font(.system(size: 13.5))
                         .foregroundStyle(Theme.text)
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -58,7 +58,7 @@ struct KeyCap: View {
 
     var body: some View {
         Text(verbatim: key)
-            .font(.system(size: 11, weight: .medium))
+            .font(.system(size: 12, weight: .medium))
             .foregroundStyle(Theme.text2)
             .fixedSize()
             .padding(.horizontal, 6)
@@ -74,12 +74,12 @@ struct LostConnectionBar: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: "bolt.horizontal.circle").font(.system(size: 14)).foregroundStyle(Theme.warn)
+            Image(systemName: "bolt.horizontal.circle").font(.system(size: 15)).foregroundStyle(Theme.warn)
             TimelineView(.periodic(from: .now, by: 1)) { _ in
                 Text(verbatim: "\(state.context) stopped answering. "
                      + (state.lastUpdated.map { "This was read \(formatAge($0)) ago, and nothing can be changed until it answers." }
                         ?? "Nothing can be changed until it answers."))
-                    .font(.system(size: 12.5))
+                    .font(.system(size: 13.5))
                     .foregroundStyle(Theme.text)
                     .lineLimit(2)
                     .truncationMode(.middle)

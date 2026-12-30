@@ -37,7 +37,7 @@ struct LogStreamWindow: View {
             if let toast = copyToast {
                 VStack {
                     Text(toast)
-                        .font(.system(size: 11, weight: .medium, design: .monospaced))
+                        .font(.system(size: 12, weight: .medium, design: .monospaced))
                         .padding(.horizontal, 12)
                         .padding(.vertical, 6)
                         // LiveMaterial, not a stock one: a stock material greys
@@ -68,14 +68,14 @@ struct LogStreamWindow: View {
             // Search
             HStack(spacing: 6) {
                 Image(systemName: "magnifyingglass")
-                    .font(.system(size: 11))
+                    .font(.system(size: 12))
                     .foregroundStyle(Theme.text3)
                 TextField("Search logs", text: Binding(
                     get: { state.search },
                     set: { state.search = $0 }
                 ))
                 .textFieldStyle(.plain)
-                .font(.system(size: 11, design: .monospaced))
+                .font(.system(size: 12, design: .monospaced))
                 .focused($searchFocused)
                 // Esc clears; ⌘F jumps here — same as the lists' filters.
                 .onExitCommand { state.search = "" }
@@ -92,7 +92,7 @@ struct LogStreamWindow: View {
                         state.search = ""
                     } label: {
                         Image(systemName: "xmark.circle.fill")
-                            .font(.system(size: 11))
+                            .font(.system(size: 12))
                             .foregroundStyle(Theme.text3)
                     }
                     .buttonStyle(.plain)
@@ -118,7 +118,7 @@ struct LogStreamWindow: View {
                 state.wrapLines.toggle()
             } label: {
                 Image(systemName: "text.word.spacing")
-                    .font(.system(size: 12))
+                    .font(.system(size: 13))
                     .foregroundStyle(state.wrapLines ? Theme.text : Theme.text3)
             }
             .buttonStyle(.plain)
@@ -133,7 +133,7 @@ struct LogStreamWindow: View {
                     jumpToken += 1
                 } label: {
                     Image(systemName: "arrow.down.to.line")
-                        .font(.system(size: 12))
+                        .font(.system(size: 13))
                         .foregroundStyle(accent)
                 }
                 .buttonStyle(.plain)
@@ -153,7 +153,7 @@ struct LogStreamWindow: View {
                 copyToast = "Copied \(state.filteredLines.count) lines"
             } label: {
                 Image(systemName: "doc.on.doc")
-                    .font(.system(size: 12))
+                    .font(.system(size: 13))
             }
             .buttonStyle(.plain)
             .tip("Copy all visible logs")
@@ -164,7 +164,7 @@ struct LogStreamWindow: View {
                 state.clear()
             } label: {
                 Image(systemName: "trash")
-                    .font(.system(size: 12))
+                    .font(.system(size: 13))
             }
             .buttonStyle(.plain)
             .tip("Clear this window. The pod keeps its logs.")
@@ -194,12 +194,12 @@ struct LogStreamWindow: View {
             }
         } label: {
             HStack(spacing: 4) {
-                Image(systemName: icon).font(.system(size: 10))
-                Text(title).font(.system(size: 11, weight: .medium))
+                Image(systemName: icon).font(.system(size: 11))
+                Text(title).font(.system(size: 12, weight: .medium))
             }
             .foregroundStyle(Theme.text)
             .fixedSize()
-            .frame(width: 68, height: 22)
+            .frame(width: 74, height: 24)
             .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 6))
             .contentShape(Rectangle())
         }
@@ -232,11 +232,11 @@ struct LogStreamWindow: View {
                             .frame(width: 6, height: 6)
                         if names {
                             Text(level.rawValue)
-                                .font(.system(size: 10.5, weight: .medium, design: .monospaced))
+                                .font(.system(size: 11.5, weight: .medium, design: .monospaced))
                         }
                         if count > 0 {
                             Text(verbatim: "\(count)")
-                                .font(.system(size: 10.5, weight: .bold, design: .monospaced))
+                                .font(.system(size: 11.5, weight: .bold, design: .monospaced))
                                 .foregroundStyle(level.color)
                         }
                     }
@@ -296,7 +296,7 @@ struct LogStreamWindow: View {
                     .fill(streamStatus.color)
                     .frame(width: 6, height: 6)
                 Text(verbatim: streamStatus.text)
-                    .font(.system(size: 10.5, weight: .medium, design: .monospaced))
+                    .font(.system(size: 11.5, weight: .medium, design: .monospaced))
             }
             .fixedSize()
 
@@ -304,13 +304,13 @@ struct LogStreamWindow: View {
 
             // Line count
             Text(verbatim: state.filteredLines.count == 1 ? "1 line" : "\(state.filteredLines.count) lines")
-                .font(.system(size: 10.5, design: .monospaced))
+                .font(.system(size: 11.5, design: .monospaced))
                 .foregroundStyle(Theme.text2)
                 .fixedSize()
 
             if state.filteredLines.count != state.lines.count {
                 Text(verbatim: "(\(state.lines.count) total)")
-                    .font(.system(size: 10.5, design: .monospaced))
+                    .font(.system(size: 11.5, design: .monospaced))
                     .foregroundStyle(Theme.text3)
                     .fixedSize()
             }
@@ -319,7 +319,7 @@ struct LogStreamWindow: View {
             // rather than presenting a truncated view as if it were complete.
             if state.droppedLines > 0 {
                 Text("· \(state.droppedLines) earlier lines dropped")
-                    .font(.system(size: 10.5, design: .monospaced))
+                    .font(.system(size: 11.5, design: .monospaced))
                     .foregroundStyle(Theme.text3)
                     .lineLimit(1)
                     .layoutPriority(-1)
@@ -333,10 +333,10 @@ struct LogStreamWindow: View {
             if let err = state.error {
                 HStack(spacing: 4) {
                     Image(systemName: "exclamationmark.triangle.fill")
-                        .font(.system(size: 10))
+                        .font(.system(size: 11))
                         .foregroundStyle(Theme.bad)
                     Text(err)
-                        .font(.system(size: 10.5, design: .monospaced))
+                        .font(.system(size: 11.5, design: .monospaced))
                         .foregroundStyle(Theme.bad)
                         .lineLimit(1)
                         .tip(err)
@@ -345,14 +345,14 @@ struct LogStreamWindow: View {
 
             // Pod info
             Text(verbatim: "\(logID.namespace)/\(logID.pod)")
-                .font(.system(size: 10.5, design: .monospaced))
+                .font(.system(size: 11.5, design: .monospaced))
                 .foregroundStyle(Theme.text3)
                 .lineLimit(1)
                 .truncationMode(.middle)
                 .tip("\(logID.namespace)/\(logID.pod)")
 
             Text(verbatim: logID.container)
-                .font(.system(size: 10.5, weight: .medium, design: .monospaced))
+                .font(.system(size: 11.5, weight: .medium, design: .monospaced))
                 .foregroundStyle(Theme.text2)
                 .lineLimit(1)
                 .truncationMode(.middle)
@@ -527,7 +527,7 @@ struct SelectableLogView: NSViewRepresentable {
     }
 
     /// One distance between all lines, whatever fonts stand in them.
-    static let lineHeight: CGFloat = 16
+    static let lineHeight: CGFloat = 17
 
     /// A line that wraps goes on under its own text, not under the number.
     static func paragraph(indent: CGFloat, height: CGFloat = lineHeight) -> NSParagraphStyle {
@@ -540,9 +540,9 @@ struct SelectableLogView: NSViewRepresentable {
 
     func buildAttributedString() -> NSMutableAttributedString {
         let result = NSMutableAttributedString()
-        let monoFont = NSFont.monospacedSystemFont(ofSize: 11, weight: .regular)
-        let lineNumFont = NSFont.monospacedSystemFont(ofSize: 10, weight: .regular)
-        let tsFont = NSFont.monospacedSystemFont(ofSize: 10, weight: .regular)
+        let monoFont = NSFont.monospacedSystemFont(ofSize: 12, weight: .regular)
+        let lineNumFont = NSFont.monospacedSystemFont(ofSize: 11, weight: .regular)
+        let tsFont = NSFont.monospacedSystemFont(ofSize: 11, weight: .regular)
 
         let defaultAttrs: [NSAttributedString.Key: Any] = [
             .font: monoFont,
@@ -565,13 +565,13 @@ struct SelectableLogView: NSViewRepresentable {
             .foregroundColor: NSColor(Theme.warn)
         ]
         let highlightAttrs: [NSAttributedString.Key: Any] = [
-            .font: NSFont.monospacedSystemFont(ofSize: 11, weight: .bold),
+            .font: NSFont.monospacedSystemFont(ofSize: 12, weight: .bold),
             .foregroundColor: NSColor.textColor,
             .backgroundColor: NSColor.systemYellow.withAlphaComponent(0.4),
             .underlineStyle: NSUnderlineStyle.single.rawValue
         ]
 
-        let podFont = NSFont.monospacedSystemFont(ofSize: 10, weight: .semibold)
+        let podFont = NSFont.monospacedSystemFont(ofSize: 11, weight: .semibold)
 
         // The parts before the text have one font of fixed width, so their width
         // depends only on their length.

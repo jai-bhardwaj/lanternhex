@@ -86,7 +86,7 @@ struct FirstRunView: View {
             FitOrScroll { middle }
 
             Text("\(AppConstants.appName) sends secrets only to your own clusters. No account, no telemetry.")
-                .font(.system(size: 11.5))
+                .font(.system(size: 12.5))
                 .foregroundStyle(Theme.text3)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
@@ -106,14 +106,14 @@ struct FirstRunView: View {
     private var middle: some View {
         VStack(spacing: 22) {
                 Text("Pick a kubeconfig context to connect. You can switch any time from the cluster pill in the toolbar, or with ⌃⌘K.")
-                    .font(.system(size: 13))
+                    .font(.system(size: 14))
                     .foregroundStyle(Theme.text2)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
 
             if contexts.isEmpty {
                 Text("No contexts found in your kubeconfig.")
-                    .font(.system(size: 12.5))
+                    .font(.system(size: 13.5))
                     .foregroundStyle(Theme.warn)
             } else {
                 VStack(spacing: 8) {
@@ -122,12 +122,12 @@ struct FirstRunView: View {
                             HStack(spacing: 10) {
                                 Circle().fill(Theme.ClusterTint.default.color).frame(width: 9, height: 9)
                                 Text(verbatim: ResourceNameText.wrappable(ctx))
-                                    .font(.system(size: 13.5, weight: .semibold))
+                                    .font(.system(size: 14.5, weight: .semibold))
                                     .foregroundStyle(Theme.text)
                                     .wholeClusterName(ctx)
                                 Spacer(minLength: 12)
                                 Image(systemName: "arrow.right")
-                                    .font(.system(size: 11, weight: .semibold))
+                                    .font(.system(size: 12, weight: .semibold))
                                     .foregroundStyle(Theme.text3)
                             }
                             .padding(.horizontal, 14)
@@ -162,7 +162,7 @@ struct WhatsNewView: View {
                         .font(.system(size: 20, weight: .light))
                         .foregroundStyle(Theme.text)
                     Text("\(AppConstants.appName) \(AppConstants.version)")
-                        .font(.system(size: 12, design: .monospaced))
+                        .font(.system(size: 13, design: .monospaced))
                         .foregroundStyle(Theme.text3)
                 }
             }
@@ -177,10 +177,10 @@ struct WhatsNewView: View {
                             .padding(.top, 6)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(item.0)
-                                .font(.system(size: 13.5, weight: .semibold))
+                                .font(.system(size: 14.5, weight: .semibold))
                                 .foregroundStyle(Theme.text)
                             Text(item.1)
-                                .font(.system(size: 12))
+                                .font(.system(size: 13))
                                 .foregroundStyle(Theme.text2)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
@@ -197,7 +197,7 @@ struct WhatsNewView: View {
 
             HStack(spacing: 10) {
                 Text("Takes about a minute")
-                    .font(.system(size: 11.5))
+                    .font(.system(size: 12.5))
                     .foregroundStyle(Theme.text3)
                     .fixedSize()
                     .rowPart("tour length")

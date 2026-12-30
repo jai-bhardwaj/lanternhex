@@ -107,19 +107,19 @@ struct PodDetailView: View {
         phaseBadge(pod)
 
         Label(pod.ready + " ready", systemImage: "checkmark.circle")
-            .font(.system(size: 11, design: .monospaced))
+            .font(.system(size: 12, design: .monospaced))
             .foregroundStyle(Theme.text2)
             .fixedSize()
 
         if pod.restarts > 0 {
             Label("\(pod.restarts) restarts", systemImage: "arrow.clockwise")
-                .font(.system(size: 11, design: .monospaced))
+                .font(.system(size: 12, design: .monospaced))
                 .foregroundStyle(pod.restarts > 5 ? Theme.bad : Theme.warn)
                 .fixedSize()
         }
 
         Label(pod.age, systemImage: "clock")
-            .font(.system(size: 11, design: .monospaced))
+            .font(.system(size: 12, design: .monospaced))
             .foregroundStyle(Theme.text2)
             .fixedSize()
     }
@@ -186,7 +186,7 @@ struct PodDetailView: View {
         return HStack(spacing: 4) {
             Circle().fill(color).frame(width: 6, height: 6)
             Text(pod.isCrashLooping ? "CrashLoop" : pod.phase)
-                .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                .font(.system(size: 12, weight: .semibold, design: .monospaced))
         }
         .foregroundStyle(color)
         .padding(.horizontal, 8)
@@ -245,11 +245,11 @@ struct PodDetailView: View {
 
             VStack(alignment: .leading, spacing: 3) {
                 Text(container.name)
-                    .font(.system(size: 12, weight: .medium, design: .monospaced))
+                    .font(.system(size: 13, weight: .medium, design: .monospaced))
                     .lineLimit(1)
                     .truncationMode(.tail)
                 Text(container.image)
-                    .font(.system(size: 11, design: .monospaced))
+                    .font(.system(size: 12, design: .monospaced))
                     .foregroundStyle(Theme.text2)
                     .lineLimit(1)
             }
@@ -260,7 +260,7 @@ struct PodDetailView: View {
                 containerStateBadge(container)
                 if container.restarts > 0 {
                     Text(verbatim: "\(container.restarts) restarts")
-                        .font(.system(size: 10.5, design: .monospaced))
+                        .font(.system(size: 11.5, design: .monospaced))
                         .foregroundStyle(container.restarts > 3 ? Theme.bad : Theme.warn)
                 }
             }
@@ -272,7 +272,7 @@ struct PodDetailView: View {
     private func containerStateBadge(_ c: ContainerInfo) -> some View {
         let info = containerStateInfo(c)
         return Text(info.0)
-            .font(.system(size: 10.5, weight: .medium, design: .monospaced))
+            .font(.system(size: 11.5, weight: .medium, design: .monospaced))
             .foregroundStyle(info.1)
             .padding(.horizontal, 8)
             .padding(.vertical, 3)
@@ -362,11 +362,11 @@ struct PodDetailView: View {
     private var logsFilter: some View {
         HStack(spacing: 6) {
             Image(systemName: "line.3.horizontal.decrease")
-                .font(.system(size: 10))
+                .font(.system(size: 11))
                 .foregroundStyle(Theme.text3)
             TextField("Filter…", text: $logFilter)
                 .textFieldStyle(.plain)
-                .font(.system(size: 11.5))
+                .font(.system(size: 12.5))
                 .onExitCommand { logFilter = "" }   // Esc clears, as in list filters
         }
         .padding(.horizontal, 8)
@@ -383,7 +383,7 @@ struct PodDetailView: View {
         Toggle("Follow", isOn: $followLogs)
             .toggleStyle(.switch)
             .controlSize(.mini)
-            .font(.system(size: 11.5))
+            .font(.system(size: 12.5))
             .foregroundStyle(Theme.text2)
             .fixedSize()
             .rowPart("log follow")
@@ -395,7 +395,7 @@ struct PodDetailView: View {
                 pod: pod.name, container: container))
         } label: {
             Label("Live logs", systemImage: "text.alignleft")
-                .font(.system(size: 11.5, weight: .semibold))
+                .font(.system(size: 12.5, weight: .semibold))
         }
         .buttonStyle(Theme.SoftPill())
         .rowPart("log live tail")
@@ -421,7 +421,7 @@ struct PodDetailView: View {
                 HStack(spacing: 8) {
                     ProgressView().controlSize(.small)
                     Text("Reading the container's output…")
-                        .font(.system(size: 11.5))
+                        .font(.system(size: 12.5))
                         .foregroundStyle(Theme.text3)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -429,7 +429,7 @@ struct PodDetailView: View {
                 Text(state.podLogs.isEmpty
                      ? "This container hasn't logged anything yet."
                      : "No lines match “\(logFilter)”.")
-                    .font(.system(size: 11.5))
+                    .font(.system(size: 12.5))
                     .foregroundStyle(Theme.text3)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
@@ -494,7 +494,7 @@ struct LogLinesView: NSViewRepresentable {
 
     static func text(_ lines: [String]) -> NSAttributedString {
         let result = NSMutableAttributedString()
-        let font = NSFont.monospacedSystemFont(ofSize: 11.5, weight: .regular)
+        let font = NSFont.monospacedSystemFont(ofSize: 12.5, weight: .regular)
         let letter = ("0" as NSString).size(withAttributes: [.font: font]).width
         for (i, line) in lines.enumerated() {
             let parts = LogLine.parts(line)

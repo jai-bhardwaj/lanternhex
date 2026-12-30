@@ -231,7 +231,7 @@ struct GuidedTourView: View {
                 .fixedSize(horizontal: false, vertical: true)
 
             Text(stepModel.body)
-                .font(.system(size: 12.5))
+                .font(.system(size: 13.5))
                 .foregroundStyle(Theme.text2)
                 .fixedSize(horizontal: false, vertical: true)
 

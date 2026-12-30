@@ -77,13 +77,13 @@ struct ConfigMapsListView: View {
                 .sheetTitle("New ConfigMap in \(state.selectedNamespace?.name ?? "—")")
             TextField("name", text: $newName)
                 .textFieldStyle(.roundedBorder)
-                .font(.system(size: 12.5, design: .monospaced))
+                .font(.system(size: 13.5, design: .monospaced))
                 .onSubmit { create() }
             Text(newNameTaken ? "A configmap with this name already exists here."
                  : (trimmedNewName.isEmpty || Self.isValidName(trimmedNewName)
                     ? "Created empty; add keys from its detail pane."
                     : "Use lower-case letters, digits, “-” and “.”, starting and ending with a letter or digit."))
-                .font(.system(size: 11))
+                .font(.system(size: 12))
                 .foregroundStyle(newNameTaken || !(trimmedNewName.isEmpty || Self.isValidName(trimmedNewName))
                                  ? Theme.bad : Theme.text3)
                 .fixedSize(horizontal: false, vertical: true)
@@ -201,7 +201,7 @@ struct ConfigMapDetailView: View {
     private func header(_ cm: K8sConfigMap) -> some View {
         DetailHeader(type: "configmaps", namespace: cm.namespace, name: cm.name) {
             Text("\(keyCount) · ConfigMap · created \(cm.age) ago")
-                .font(.system(size: 11.5))
+                .font(.system(size: 12.5))
                 .foregroundStyle(Theme.text3)
                 .lineLimit(1)
         } actions: {
@@ -229,16 +229,16 @@ struct ConfigMapDetailView: View {
             Text("Add key to \(cm.name)").sheetTitle("Add key to \(cm.name)")
             TextField("KEY_NAME", text: $newKey)
                 .textFieldStyle(.roundedBorder)
-                .font(.system(size: 12.5, design: .monospaced))
+                .font(.system(size: 13.5, design: .monospaced))
             TextField("value", text: $newValue)
                 .textFieldStyle(.roundedBorder)
-                .font(.system(size: 12.5, design: .monospaced))
+                .font(.system(size: 13.5, design: .monospaced))
             // Add writes straight to the cluster, so a key that already
             // exists would be overwritten without a word. Say so and stop;
             // the pencil on that row is the way to change it.
             if keyExists {
                 Text("\(newKey.trimmingCharacters(in: .whitespaces)) already exists. Edit it from its row instead.")
-                    .font(.system(size: 11))
+                    .font(.system(size: 12))
                     .foregroundStyle(Theme.bad)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -273,12 +273,12 @@ struct ConfigMapDetailView: View {
     private func row(_ cm: K8sConfigMap, _ kv: K8sKeyValue) -> some View {
         KVColumns {
             Text(verbatim: kv.key)
-                .font(.system(size: 12.5, weight: .semibold, design: .monospaced))
+                .font(.system(size: 13.5, weight: .semibold, design: .monospaced))
                 .foregroundStyle(Theme.text)
                 .resourceName(kv.key, lines: 1)
                 .frame(maxWidth: .infinity, alignment: .leading)
             Text(kv.value)
-                .font(.system(size: 12, design: .monospaced))
+                .font(.system(size: 13, design: .monospaced))
                 .foregroundStyle(Theme.text2)
                 .lineLimit(1)
                 .truncationMode(.tail)
@@ -314,7 +314,7 @@ struct ConfigMapDetailView: View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Edit \(kv.key)").sheetTitle("Edit \(kv.key)")
             TextEditor(text: $editValue)
-                .font(.system(size: 12.5, design: .monospaced))
+                .font(.system(size: 13.5, design: .monospaced))
                 .frame(minHeight: 60, idealHeight: 160)
                 .padding(4)
                 .background(.quaternary, in: RoundedRectangle(cornerRadius: 6))
