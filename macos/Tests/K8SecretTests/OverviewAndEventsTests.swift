@@ -156,8 +156,8 @@ final class OverviewAndEventsTests: FakeClusterTestCase {
                 whole(parts, ["title", "switch", "time", "reason"], place)
                 for (part, r) in parts {
                     if part == "title" || part == "subtitle" || part.hasPrefix("time") { XCTAssertEqual(r.frame.minX, left, accuracy: 0.6, "\(place): \(part)") }
-                    if part.hasPrefix("bar") { XCTAssertEqual(r.frame.minX, left + 76, accuracy: 0.6, "\(place): \(part)") }
-                    if part.hasPrefix("reason") || part.hasPrefix("message") { XCTAssertEqual(r.frame.minX, left + 91, accuracy: 0.6, "\(place): \(part)") }
+                    if part.hasPrefix("bar") { XCTAssertEqual(r.frame.minX, left + 82, accuracy: 0.6, "\(place): \(part)") }
+                    if part.hasPrefix("reason") || part.hasPrefix("message") { XCTAssertEqual(r.frame.minX, left + 97, accuracy: 0.6, "\(place): \(part)") }
                     if part.hasPrefix("about") || part.hasPrefix("reason") { XCTAssertLessThan(r.frame.height, 18, "\(place): \(part) has one line") }
                     if part.hasPrefix("message"), r.whole.width > r.frame.width + 1 {
                         XCTAssertGreaterThan(r.frame.height, r.whole.height * 1.8, "\(place): the message breaks and is not cut")

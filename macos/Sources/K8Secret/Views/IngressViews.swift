@@ -187,7 +187,7 @@ struct PathColumns: Layout {
 
     static func widths(_ width: CGFloat) -> [CGFloat] {
         guard width.isFinite, width > 2 * gap else { return [0, 0, 0] }
-        let path = width * 0.25, service = width * 0.30
+        let path = width * 0.21, service = width * 0.36
         return [max(0, width - path - service - 2 * gap), path, service]
     }
 

@@ -372,7 +372,7 @@ struct VNextSidebar: View {
                                 .foregroundStyle(Theme.text3)
                                 .rowPart("heading \(label)")
                                 .padding(.horizontal, 12)
-                                .padding(.top, 14)
+                                .padding(.top, 12)
                                 .padding(.bottom, 6)
                         }
                         ForEach(group.items, id: \.self) { item in
@@ -429,7 +429,7 @@ struct VNextSidebar: View {
                                 .foregroundStyle(Theme.text3)
                                 .rowPart("heading \(label)")
                                 .padding(.horizontal, 12)
-                                .padding(.top, 14)
+                                .padding(.top, 12)
                                 .padding(.bottom, 6)
                         }
                         ForEach(group.items, id: \.self) { item in
