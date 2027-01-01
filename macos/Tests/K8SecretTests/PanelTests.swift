@@ -285,6 +285,7 @@ final class PanelTests: XCTestCase {
                 .frame(width: size.width, height: size.height, alignment: .leading).background(Color.black))
             let window = NSWindow(contentRect: CGRect(origin: .zero, size: size), styleMask: .borderless, backing: .buffered, defer: false)
             window.isReleasedWhenClosed = false
+            window.appearance = NSAppearance(named: .darkAqua)
             window.contentView = host
             defer { window.contentView = nil; window.close() }
             func settle() async throws { for _ in 0..<10 { host.layoutSubtreeIfNeeded(); try await Task.sleep(for: .milliseconds(20)) } }
@@ -294,7 +295,8 @@ final class PanelTests: XCTestCase {
             let rep = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
             host.cacheDisplay(in: host.bounds, to: rep)
             let scale = CGFloat(rep.pixelsWide) / size.width
-            let beside = (0..<Int(ListMetrics.scroller)).map { rep.colorAt(x: Int((wide + CGFloat($0) + 0.5) * scale), y: Int(100 * scale))?.usingColorSpace(.sRGB)?.redComponent ?? -1 }
+            // At the top, where the knob is: the bar has no track (`TracklessScrollBar`).
+            let beside = (0..<Int(ListMetrics.scroller)).map { rep.colorAt(x: Int((wide + CGFloat($0) + 0.5) * scale), y: Int(20 * scale))?.usingColorSpace(.sRGB)?.redComponent ?? -1 }
             if style == .legacy {
                 XCTAssertEqual(beside.count, 15)
                 XCTAssertGreaterThan(beside.max() ?? 0, 0.1, "the bar is drawn beside the content: \(beside)")
