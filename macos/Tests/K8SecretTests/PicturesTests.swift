@@ -219,6 +219,63 @@ final class PicturesTests: FakeClusterTestCase {
         }
     }
 
+    /// Every cluster colour: each one paints the whole window, so each one can make words hard to read.
+    func testTheColors() async throws {
+        try useContexts([("lab", try fake(DemoShop.answer).server, nil)])
+        for dark in [true, false] {
+            let mode = dark ? "dark" : "light", s = stage(1100, 720, dark: dark), state = s.state
+            defer { close(s) }
+            try await eventually("the overview", within: 20) { state.overviewHealthKnown }
+            try await rest(1.5)
+            for tint in Theme.ClusterTint.allCases {
+                state.clusterTint = tint
+                try await draw(s, "60-overview-\(tint.rawValue)-\(mode)", after: 1)
+            }
+            await state.show(.resource(.deployments), in: nil)
+            await state.openResource(.deployments, "shop", "checkout")
+            try await rest(1)
+            for tint in Theme.ClusterTint.allCases {
+                state.clusterTint = tint
+                try await draw(s, "61-deployment-\(tint.rawValue)-\(mode)", after: 1)
+            }
+        }
+    }
+
+    /// What asks, answers and edits: a question, a message, the scope menu and the YAML editor.
+    func testTheQuestionsAndAnswers() async throws {
+        try useContexts([("lab", try fake(DemoShop.answer).server, nil)])
+        for dark in [true, false] {
+            let mode = dark ? "dark" : "light", state = AppState(initialContext: "lab")
+            state.selectedDestination = .events
+            let s = stage(1100, 720, dark: dark, state)
+            defer { close(s) }
+            try await eventually("connected", within: 20) { state.connectionState == .connected }
+            await state.show(.resource(.deployments), in: nil)
+            await state.openResource(.deployments, "shop", "checkout")
+            try await rest(1.5)
+            for destructive in [true, false] {
+                state.confirmAction = .init(title: destructive ? "Delete checkout?" : "Restart checkout?",
+                                            message: "Three pods are replaced one after the other. Requests go to the pods that are ready.",
+                                            confirmLabel: destructive ? "Delete" : "Restart", destructive: destructive, action: {})
+                try await draw(s, "70-question-\(destructive ? "danger" : "plain")-\(mode)")
+                state.confirmAction = nil
+                try await rest(0.5)
+            }
+            state.showToast("Rolling checkout back to revision 11")
+            try await draw(s, "71-message-\(mode)")
+            state.showToast("Couldn't read the rollouts of checkout: the cluster isn't answering.", isError: true)
+            try await draw(s, "72-message-error-\(mode)")
+            state.dismissToast()
+            state.namespaceMenuOpen = true
+            try await draw(s, "73-namespaces-\(mode)")
+            state.namespaceMenuOpen = false
+            try await rest(0.5)
+            state.showYAMLEditor = true
+            try await draw(s, "74-yaml-editor-\(mode)", after: 1.5)
+            state.showYAMLEditor = false
+        }
+    }
+
     func testTheTour() async throws {
         try useContexts([("lab", try fake(DemoShop.answer).server, nil)])
         for dark in [true, false] {
