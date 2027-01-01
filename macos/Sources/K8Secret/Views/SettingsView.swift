@@ -194,6 +194,7 @@ struct FeedbackSheet: View {
                 .fixedSize(horizontal: false, vertical: true)
 
             TextEditor(text: $message)
+                .tracklessScrollBar()
                 .font(.system(size: 13.5))
                 .frame(minHeight: 110)
                 .padding(4)

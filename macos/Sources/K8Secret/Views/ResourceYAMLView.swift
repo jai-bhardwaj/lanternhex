@@ -93,6 +93,7 @@ struct ResourceYAMLView: View {
                         .padding(.vertical, 14)
                         .frame(minWidth: viewport.size.width, minHeight: viewport.size.height,
                                alignment: .topLeading)
+                        .tracklessScrollBar()
                 }
                 }
                 // The box stands still between the pane's edges, and long lines

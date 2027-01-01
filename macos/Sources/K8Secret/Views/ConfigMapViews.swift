@@ -314,6 +314,7 @@ struct ConfigMapDetailView: View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Edit \(kv.key)").sheetTitle("Edit \(kv.key)")
             TextEditor(text: $editValue)
+                .tracklessScrollBar()
                 .font(.system(size: 13.5, design: .monospaced))
                 .frame(minHeight: 60, idealHeight: 160)
                 .padding(4)

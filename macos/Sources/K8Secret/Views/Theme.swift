@@ -162,8 +162,10 @@ enum Theme {
                 hue = NSColor(color).usingColorSpace(.sRGB) ?? .gray
             }
             guard appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua else { return hue.withAlphaComponent(0.14) }
-            return NSColor(srgbRed: hue.redComponent * 0.3, green: hue.greenComponent * 0.3,
-                           blue: hue.blueComponent * 0.3, alpha: 0.5)
+            // Less of the white in it, so that red stays red when it is this dark.
+            let white = min(hue.redComponent, hue.greenComponent, hue.blueComponent) * 0.8
+            return NSColor(srgbRed: (hue.redComponent - white) * 0.55, green: (hue.greenComponent - white) * 0.55,
+                           blue: (hue.blueComponent - white) * 0.55, alpha: 0.55)
         })
     }
 

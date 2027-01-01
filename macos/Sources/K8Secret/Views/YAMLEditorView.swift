@@ -172,6 +172,7 @@ struct YAMLCodeEditor: NSViewRepresentable {
         view.isAutomaticLinkDetectionEnabled = false
         scroll.drawsBackground = false
         scroll.hasVerticalScroller = true
+        TracklessScrollBar.use(in: scroll)
         view.string = text
         YAMLColors.apply(to: view)
         context.coordinator.lastFocusToken = focusToken

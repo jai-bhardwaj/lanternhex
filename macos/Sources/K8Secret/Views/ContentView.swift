@@ -1836,15 +1836,11 @@ struct ToastView: View {
         }
         .fixedSize(horizontal: false, vertical: true)
         .background {
-            // Glass toast: material + veil, colors scheme-resolved by hand
-            // because this subtree renders detached (see `scheme` above).
+            // Solid, and coloured by hand: this subtree renders detached (see
+            // `scheme` above), and glass here took the other mode's grey, with
+            // white words on it.
             RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .fill(.clear)
-                .background(LiveMaterial().clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous)))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .fill(scheme == .dark ? Color.white.opacity(0.10) : Color.white.opacity(0.55))
-                )
+                .fill(Theme.solid(scheme))
                 .overlay(
                     RoundedRectangle(cornerRadius: 14, style: .continuous)
                         .strokeBorder(Color.white.opacity(scheme == .dark ? 0.18 : 0.45), lineWidth: 1)

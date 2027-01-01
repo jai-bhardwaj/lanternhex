@@ -905,30 +905,69 @@ struct SteadyScroll<Content: View>: View {
     }
 }
 
-/// Put inside scrolling content: the always-shown scroll bar keeps its knob and
-/// loses its track, which in light mode was a white strip down the canvas.
+/// The always-shown scroll bar keeps its knob and loses its track, which in
+/// light mode was a white strip down the canvas. Put it inside what scrolls, or
+/// with `tracklessScrollBar()` behind what does its own scrolling.
 struct TracklessScrollBar: NSViewRepresentable {
     final class Bar: NSScroller {
         override class var isCompatibleWithOverlayScrollers: Bool { true }
         override func drawKnobSlot(in slotRect: NSRect, highlight flag: Bool) {}
     }
 
+    @MainActor static func use(in scroll: NSScrollView) {
+        for (old, put) in [(scroll.verticalScroller, { scroll.verticalScroller = $0 }),
+                           (scroll.horizontalScroller, { scroll.horizontalScroller = $0 })] as [(NSScroller?, (NSScroller) -> Void)] {
+            guard let old, !(old is Bar) else { continue }
+            let bar = Bar(frame: old.frame)
+            (bar.controlSize, bar.scrollerStyle, bar.knobStyle) = (old.controlSize, old.scrollerStyle, old.knobStyle)
+            put(bar)
+        }
+    }
+
     final class Finder: NSView {
+        private weak var found: NSScrollView?
+
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
             swap()
         }
+        override func layout() {
+            super.layout()
+            swap()
+        }
         func swap() {
-            guard let scroll = enclosingScrollView, let old = scroll.verticalScroller, !(old is Bar) else { return }
-            let bar = Bar()
-            (bar.controlSize, bar.scrollerStyle, bar.knobStyle) = (old.controlSize, old.scrollerStyle, old.knobStyle)
-            scroll.verticalScroller = bar
+            guard window != nil, let scroll = found ?? enclosing ?? behind else { return }
+            found = scroll
+            TracklessScrollBar.use(in: scroll)
+        }
+        private var enclosing: NSScrollView? { enclosingScrollView }
+
+        /// The scroll view drawn where this view is, looked for from here outwards.
+        private var behind: NSScrollView? {
+            guard bounds.width > 0, bounds.height > 0 else { return nil }
+            let middle = convert(NSPoint(x: bounds.midX, y: bounds.midY), to: nil)
+            func search(_ view: NSView) -> NSScrollView? {
+                if let scroll = view as? NSScrollView, scroll.convert(scroll.bounds, to: nil).contains(middle) { return scroll }
+                for child in view.subviews { if let hit = search(child) { return hit } }
+                return nil
+            }
+            var outer = superview
+            for _ in 0..<4 {
+                guard let view = outer else { return nil }
+                if let hit = search(view) { return hit }
+                outer = view.superview
+            }
+            return nil
         }
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
     }
 
     func makeNSView(context: Context) -> Finder { Finder() }
     func updateNSView(_ finder: Finder, context: Context) { finder.swap() }
+}
+
+extension View {
+    func tracklessScrollBar() -> some View { background { TracklessScrollBar() } }
 }
 
 private struct HiddenBelow: PreferenceKey {

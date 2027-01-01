@@ -677,6 +677,7 @@ struct EditSheet: View {
                         .foregroundStyle(Theme.text3)
                 }
                 TextEditor(text: $value)
+                    .tracklessScrollBar()
                     .font(.system(size: 13.5, design: .monospaced))
                     .frame(minHeight: 60, idealHeight: 160)
                     .padding(4)
@@ -783,6 +784,7 @@ struct AddKeySheet: View {
                     }
                 }
                 TextEditor(text: $value)
+                    .tracklessScrollBar()
                     .font(.system(size: 13.5, design: .monospaced))
                     .frame(minHeight: 60, idealHeight: 140)
                     .padding(4)

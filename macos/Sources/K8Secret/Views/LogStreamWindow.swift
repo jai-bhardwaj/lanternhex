@@ -391,6 +391,7 @@ struct SelectableLogView: NSViewRepresentable {
         textView.isAutomaticTextReplacementEnabled = false
         textView.textContainerInset = inset
         scrollView.hasVerticalScroller = true
+        TracklessScrollBar.use(in: scrollView)
         scrollView.drawsBackground = false
         return scrollView
     }
