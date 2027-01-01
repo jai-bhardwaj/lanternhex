@@ -144,17 +144,17 @@ struct ConfigMapDetailView: View {
                     LoadingKeys(what: cm.name)
                 } else if state.configMapData.isEmpty, let error = state.configMapLoadError {
                     ContentUnavailableView {
-                        Label("Could not load", systemImage: "exclamationmark.triangle")
+                        Label("Could not load", systemImage: "exclamationmark.triangle").foregroundStyle(Theme.text)
                     } description: {
-                        Text("\(cm.name) was not read. \(error)")
+                        Text("\(cm.name) was not read. \(error)").foregroundStyle(Theme.text2)
                     } actions: {
                         Button("Try again") { Task { await state.loadConfigMapData() } }
                             .buttonStyle(Theme.PrimaryPill())
                     }
                 } else if state.configMapData.isEmpty {
                     ContentUnavailableView {
-                        Label("Empty ConfigMap", systemImage: "slider.horizontal.3")
-                    } description: { Text("No keys yet.") }
+                        Label("Empty ConfigMap", systemImage: "slider.horizontal.3").foregroundStyle(Theme.text)
+                    } description: { Text("No keys yet.").foregroundStyle(Theme.text2) }
                 } else {
                     OldValuesBar(kind: .configmaps, namespace: cm.namespace, name: cm.name)
                     SteadyScroll {

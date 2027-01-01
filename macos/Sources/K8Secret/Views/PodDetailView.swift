@@ -286,7 +286,7 @@ struct PodDetailView: View {
         case "terminated":
             let isSuccess = c.stateReason == "Completed" || c.stateReason.isEmpty
             return (isSuccess ? "Completed" : c.stateReason, isSuccess ? Theme.cpu : Theme.bad)
-        default: return ("Unknown", .secondary)
+        default: return ("Unknown", Theme.text3)
         }
     }
 
@@ -459,7 +459,7 @@ struct PodDetailView: View {
         case "succeeded": return Theme.cpu
         case "pending": return Theme.warn
         case "failed": return Theme.bad
-        default: return .secondary
+        default: return Theme.text3
         }
     }
 }

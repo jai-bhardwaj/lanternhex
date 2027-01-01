@@ -9,9 +9,9 @@ struct SecretsListView: View {
         Group {
             if state.selectedNamespace == nil && !state.allNamespaces {
                 ContentUnavailableView {
-                    Label("Select a Namespace", systemImage: "square.stack.3d.up")
+                    Label("Select a Namespace", systemImage: "square.stack.3d.up").foregroundStyle(Theme.text)
                 } description: {
-                    Text("Choose a namespace from the Namespace pill in the toolbar to see its secrets.")
+                    Text("Choose a namespace from the Namespace pill in the toolbar to see its secrets.").foregroundStyle(Theme.text2)
                 }
             } else if state.loadingSecrets && state.secrets.isEmpty {
                 LoadingPane(type: .secrets)

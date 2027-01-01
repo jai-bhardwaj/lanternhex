@@ -71,7 +71,7 @@ struct MetricChip: View {
             }
         }
         .fixedSize(horizontal: !truncates, vertical: true)
-        .foregroundStyle(hue ?? Color.secondary)
+        .foregroundStyle(hue ?? Theme.text3)
         .padding(.horizontal, 6)
         .padding(.vertical, 2)
         .background(Theme.inset, in: RoundedRectangle(cornerRadius: 6))
@@ -1029,9 +1029,9 @@ struct NothingSelected: View {
 
     var body: some View {
         ContentUnavailableView {
-            Label(Self.title(type), systemImage: type.icon)
+            Label(Self.title(type), systemImage: type.icon).foregroundStyle(Theme.text)
         } description: {
-            Text("Choose one from the list to see its details.")
+            Text("Choose one from the list to see its details.").foregroundStyle(Theme.text2)
         }
         .fixedSize(horizontal: false, vertical: true)
         .rowPart("nothing selected")

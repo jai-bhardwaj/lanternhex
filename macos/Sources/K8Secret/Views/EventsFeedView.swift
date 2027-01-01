@@ -33,17 +33,17 @@ struct EventsFeedView: View {
                 Spacer(); ProgressView().frame(maxWidth: .infinity); Spacer()
             } else if let reason = state.clusterEventsError {
                 ContentUnavailableView {
-                    Label("Couldn't read events", systemImage: "exclamationmark.triangle")
+                    Label("Couldn't read events", systemImage: "exclamationmark.triangle").foregroundStyle(Theme.text)
                 } description: {
-                    Text("In \(state.namespaceScopeName): \(reason).")
+                    Text("In \(state.namespaceScopeName): \(reason).").foregroundStyle(Theme.text2)
                 }
             } else if shown.isEmpty {
                 ContentUnavailableView {
                     Label(warningsOnly ? "No warnings" : "No events",
-                          systemImage: warningsOnly ? "checkmark.circle" : "waveform.path.ecg")
+                          systemImage: warningsOnly ? "checkmark.circle" : "waveform.path.ecg").foregroundStyle(Theme.text)
                 } description: {
                     Text(warningsOnly ? "Nothing needs attention right now."
-                                      : "The cluster hasn't reported anything recently.")
+                                      : "The cluster hasn't reported anything recently.").foregroundStyle(Theme.text2)
                 }
             } else {
                 List(shown) { event in
