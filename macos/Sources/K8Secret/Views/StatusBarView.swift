@@ -67,7 +67,6 @@ struct StatusBarView: View {
                 .contentShape(Capsule())
             }
             .buttonStyle(.plain)
-            .focusEffectDisabled()
             .onHover { hoveringCluster = $0 }
             .tip("Switch cluster (⌃⌘K)")
             .font(.system(size: 12))

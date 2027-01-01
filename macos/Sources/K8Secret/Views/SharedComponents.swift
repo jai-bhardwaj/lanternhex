@@ -29,7 +29,7 @@ struct StatusPill: View {
         .foregroundStyle(color)
         .padding(.horizontal, 8)
         .padding(.vertical, 2.5)
-        .background(Theme.soft(color), in: Capsule())
+        .background(Theme.badge(color), in: Capsule())
         .accessibilityLabel(text)
     }
 }
@@ -67,7 +67,7 @@ struct MetricChip: View {
                     .padding(.horizontal, 4)
                     .padding(.vertical, 0.5)
                     .foregroundStyle(level)
-                    .background(Theme.soft(level), in: RoundedRectangle(cornerRadius: 4))
+                    .background(Theme.badge(level), in: RoundedRectangle(cornerRadius: 4))
             }
         }
         .fixedSize(horizontal: !truncates, vertical: true)
@@ -171,6 +171,7 @@ struct PaneHeader<Trailing: View>: View {
             .kerning(-0.39)
             .foregroundStyle(Theme.text)
             .lineLimit(1)
+            .accessibilityAddTraits(.isHeader)
     }
 
     @ViewBuilder
@@ -226,6 +227,7 @@ struct PageTitle: View {
                 .kerning(-0.39)
                 .foregroundStyle(Theme.text)
                 .fixedSize()
+                .accessibilityAddTraits(.isHeader)
                 .rowPart("title")
                 .frame(height: 32)
             Text(verbatim: subtitle)
@@ -423,7 +425,7 @@ struct FavouriteRow: ViewModifier {
 extension View {
     /// The heading of a part of a page: a plain word in sentence case.
     func sectionLabel() -> some View {
-        font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.text)
+        font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.text).accessibilityAddTraits(.isHeader)
     }
 
     func vnextRow(isSelected: Bool, hoverKey: String? = nil) -> some View {
@@ -665,7 +667,8 @@ struct RolloutBanner: View {
     }
 
     private var fraction: Double { Self.fraction(ready: ready, total: total) }
-    private var accent: Color { failure == nil && crashing == 0 ? clusterAccent : Theme.bad }
+    private var isBroken: Bool { failure != nil || crashing > 0 }
+    private var accent: Color { isBroken ? Theme.bad : clusterAccent }
     private var crashText: String { "\(crashing) pod\(crashing == 1 ? "" : "s") crash-looping" }
 
     private var sentence: String {
@@ -713,7 +716,7 @@ struct RolloutBanner: View {
             }
             .font(.system(size: 13.5, weight: .bold))
             .monospacedDigit()
-            .foregroundStyle(accent)
+            .foregroundStyle(isBroken ? Theme.bad : Theme.text)
             .fixedSize()
 
             if let onDismiss {
@@ -729,7 +732,7 @@ struct RolloutBanner: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 9)
-        .background(Theme.soft(accent), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .background(isBroken ? Theme.badge(accent) : Theme.soft(accent), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 8, style: .continuous)
                 .strokeBorder(accent, lineWidth: 1)
@@ -895,10 +898,37 @@ struct SteadyScroll<Content: View>: View {
                 content
                     .frame(width: view.size.width)
                     .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+                    .background { TracklessScrollBar() }
             }
             .frame(width: view.size.width + (marginOutside ? ListMetrics.scroller : 0))
         }
     }
+}
+
+/// Put inside scrolling content: the always-shown scroll bar keeps its knob and
+/// loses its track, which in light mode was a white strip down the canvas.
+struct TracklessScrollBar: NSViewRepresentable {
+    final class Bar: NSScroller {
+        override class var isCompatibleWithOverlayScrollers: Bool { true }
+        override func drawKnobSlot(in slotRect: NSRect, highlight flag: Bool) {}
+    }
+
+    final class Finder: NSView {
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            swap()
+        }
+        func swap() {
+            guard let scroll = enclosingScrollView, let old = scroll.verticalScroller, !(old is Bar) else { return }
+            let bar = Bar()
+            (bar.controlSize, bar.scrollerStyle, bar.knobStyle) = (old.controlSize, old.scrollerStyle, old.knobStyle)
+            scroll.verticalScroller = bar
+        }
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    }
+
+    func makeNSView(context: Context) -> Finder { Finder() }
+    func updateNSView(_ finder: Finder, context: Context) { finder.swap() }
 }
 
 private struct HiddenBelow: PreferenceKey {

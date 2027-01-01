@@ -104,7 +104,7 @@ struct LauncherView: View {
                     }
                     .padding(16)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Theme.soft(Theme.warn), in: RoundedRectangle(cornerRadius: 12))
+                    .background(Theme.badge(Theme.warn), in: RoundedRectangle(cornerRadius: 12))
                 } else if matches.isEmpty {
                     Text("No cluster matches “\(query)”.")
                         .font(.system(size: 14))

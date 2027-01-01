@@ -185,7 +185,7 @@ struct DeploymentDetailView: View {
         .foregroundStyle(info.1)
         .padding(.horizontal, 8)
         .padding(.vertical, 3)
-        .background(info.1.opacity(0.12), in: Capsule())
+        .background(Theme.badge(info.1), in: Capsule())
     }
 
     private func statTiles(_ dep: K8sDeployment) -> some View {

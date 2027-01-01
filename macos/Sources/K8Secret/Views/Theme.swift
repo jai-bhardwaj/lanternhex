@@ -17,8 +17,10 @@ enum Theme {
 
     // MARK: - Canvas gradients (the whole-window world)
 
-    /// One radial gradient per (tint × scheme × hero). Stops are verbatim from
-    /// the prototype CSS. `hero` is the brighter bottom-glow used on Overview.
+    /// One radial gradient per (tint × scheme × hero). The hues are the
+    /// prototype's; the bright ends are as bright as words on them allow, since
+    /// lists, the sidebar's foot and the status bar all lie in the glow.
+    /// `ContrastTests` measures every stop. `hero` is the brighter bottom-glow used on Overview.
     /// Dark stops never collapse to near-black — the darkest corner stays
     /// saturated (the "luminous canvas" rule from the CleanMyMac reference).
     static func canvasStops(tint: ClusterTint, hero: Bool, scheme: ColorScheme) -> [Gradient.Stop] {
@@ -27,45 +29,45 @@ enum Theme {
         }
         switch (tint, scheme, hero) {
         case (.ocean, .dark, false):
-            return s([(0x2F6FB4, 0), (0x285D9A, 0.34), (0x1F477A, 0.62), (0x16345C, 0.84), (0x102846, 1)])
+            return s([(0x184794, 0), (0x164188, 0.34), (0x1A3D68, 0.62), (0x16345C, 0.84), (0x102846, 1)])
         case (.ocean, .dark, true):
-            return s([(0x3E96E0, 0), (0x3175C8, 0.30), (0x245695, 0.56), (0x183A66, 0.78), (0x122B4C, 1)])
+            return s([(0x1A4791, 0), (0x14418A, 0.30), (0x11397A, 0.56), (0x16345C, 0.78), (0x122B4C, 1)])
         case (.ocean, _, false):
-            return s([(0xC0D8F2, 0), (0xADC9E8, 0.40), (0x98B6DA, 0.70), (0x88A8CE, 1)])
+            return s([(0xC0D8F2, 0), (0xADC9E8, 0.40), (0xA7C1DF, 0.70), (0xAAC1DC, 1)])
         case (.ocean, _, true):
-            return s([(0xD2E4F8, 0), (0xBAD2F0, 0.34), (0xA2BEE4, 0.64), (0x8FACD6, 1)])
+            return s([(0xD2E4F8, 0), (0xBAD2F0, 0.34), (0xA6C1E5, 0.64), (0xAAC0E0, 1)])
         case (.violet, .dark, false):
             return s([(0x57288A, 0), (0x452073, 0.34), (0x331A58, 0.62), (0x221240, 0.84), (0x180D33, 1)])
         case (.violet, .dark, true):
-            return s([(0xB92FD4, 0), (0x7A27BE, 0.30), (0x471D8C, 0.56), (0x271252, 0.78), (0x170C36, 1)])
+            return s([(0x811297, 0), (0x6612AB, 0.30), (0x471D8C, 0.56), (0x271252, 0.78), (0x170C36, 1)])
         case (.violet, _, false):
-            return s([(0xD9C4F0, 0), (0xCDB9EA, 0.40), (0xBFAAE2, 0.70), (0xB2A0DB, 1)])
+            return s([(0xD9C4F0, 0), (0xCDB9EA, 0.40), (0xC7B5E6, 0.70), (0xC4B7E4, 1)])
         case (.violet, _, true):
-            return s([(0xEFC4F8, 0), (0xDBC0F4, 0.34), (0xC4B0EA, 0.64), (0xB2A0E0, 1)])
+            return s([(0xEFC4F8, 0), (0xDBC0F4, 0.34), (0xC7B5EB, 0.64), (0xC4B7E7, 1)])
         case (.mint, .dark, false):
-            return s([(0x2FA98C, 0), (0x269079, 0.34), (0x1C7361, 0.62), (0x14574A, 0.84), (0x0F443A, 1)])
+            return s([(0x0F5349, 0), (0x0D4C43, 0.34), (0x0A443B, 0.62), (0x083B33, 0.84), (0x0B3029, 1)])
         case (.mint, .dark, true):
-            return s([(0x3BD9AD, 0), (0x2FC392, 0.30), (0x219070, 0.56), (0x16624F, 0.78), (0x10473C, 1)])
+            return s([(0x0E5349, 0), (0x0B4C43, 0.30), (0x09443B, 0.56), (0x073B33, 0.78), (0x0B3029, 1)])
         case (.mint, _, false):
-            return s([(0xBFE9DC, 0), (0xACDCCB, 0.40), (0x97CBB8, 0.70), (0x86BCA8, 1)])
+            return s([(0xBFE9DC, 0), (0xACDCCB, 0.40), (0x97CBB8, 0.70), (0x9BC8B7, 1)])
         case (.mint, _, true):
-            return s([(0xD2F2E6, 0), (0xBCE5D4, 0.34), (0xA5D4C0, 0.64), (0x90C2AC, 1)])
+            return s([(0xD2F2E6, 0), (0xBCE5D4, 0.34), (0xA5D4C0, 0.64), (0x9CC8B5, 1)])
         case (.amber, .dark, false):
-            return s([(0xA66E28, 0), (0x8E5C20, 0.34), (0x6E4619, 0.62), (0x503311, 0.84), (0x3C260D, 1)])
+            return s([(0x68410F, 0), (0x613B0C, 0.34), (0x57330B, 0.62), (0x482E0F, 0.84), (0x3C260D, 1)])
         case (.amber, .dark, true):
-            return s([(0xE0A93E, 0), (0xC88931, 0.30), (0x956224, 0.56), (0x664118, 0.78), (0x4C3012, 1)])
+            return s([(0x5F4511, 0), (0x5D3C0E, 0.30), (0x55340C, 0.56), (0x482E11, 0.78), (0x3C260E, 1)])
         case (.amber, _, false):
-            return s([(0xF2DCB8, 0), (0xE8CDA1, 0.40), (0xDABB88, 0.70), (0xCEAC75, 1)])
+            return s([(0xF2DCB8, 0), (0xE8CDA1, 0.40), (0xDABB88, 0.70), (0xD6B98B, 1)])
         case (.amber, _, true):
-            return s([(0xF8E6C6, 0), (0xEFD6AC, 0.34), (0xE2C492, 0.64), (0xD4B37C, 1)])
+            return s([(0xF8E6C6, 0), (0xEFD6AC, 0.34), (0xE2C492, 0.64), (0xD7B986, 1)])
         case (.rose, .dark, false):
-            return s([(0xA62E52, 0), (0x8E2745, 0.34), (0x6E1F36, 0.62), (0x501626, 0.84), (0x3C111D, 1)])
+            return s([(0x931A3E, 0), (0x871838, 0.34), (0x6E1F36, 0.62), (0x501626, 0.84), (0x3C111D, 1)])
         case (.rose, .dark, true):
-            return s([(0xE03E70, 0), (0xC83158, 0.30), (0x952441, 0.56), (0x66182C, 0.78), (0x4C1221, 1)])
+            return s([(0x931A3F, 0), (0x8A1432, 0.30), (0x7B112D, 0.56), (0x66182C, 0.78), (0x4C1221, 1)])
         case (.rose, _, false):
-            return s([(0xF2C0CE, 0), (0xE8ACBD, 0.40), (0xDA96A9, 0.70), (0xCE8598, 1)])
+            return s([(0xF2C0CE, 0), (0xE8ADBE, 0.40), (0xE3AFBD, 0.70), (0xE0B1BD, 1)])
         case (.rose, _, true):
-            return s([(0xF8CEDA, 0), (0xEFB8C8, 0.34), (0xE2A0B3, 0.64), (0xD48CA0, 1)])
+            return s([(0xF8CEDA, 0), (0xEFB8C8, 0.34), (0xE6ADBE, 0.64), (0xE1B0BE, 1)])
         }
     }
 
@@ -76,6 +78,7 @@ enum Theme {
         var tint: ClusterTint
         var hero: Bool
         @Environment(\.colorScheme) private var scheme
+        @Environment(\.colorSchemeContrast) private var contrast
 
         var body: some View {
             GeometryReader { geo in
@@ -86,6 +89,8 @@ enum Theme {
                     endRadiusFraction: hero ? 0.95 : 1.10
                 )
                 .frame(width: geo.size.width, height: geo.size.height)
+                // Increase Contrast: the same hue, further from the words.
+                .overlay((scheme == .dark ? Color.black : .white).opacity(contrast == .increased ? 0.4 : 0))
             }
             .ignoresSafeArea()
             .animation(easeOut, value: tint)
@@ -102,8 +107,8 @@ enum Theme {
     // Secondary type sits on a saturated canvas, where a thin white reads as a
     // wash of the canvas's own hue rather than as grey — "green on green".
     // These carry enough weight to stay legible on every tint.
-    static let text2 = dynamicA(light: 0x241640, lightA: 0.80, dark: 0xFFFFFF, darkA: 0.80)
-    static let text3 = dynamicA(light: 0x241640, lightA: 0.70, dark: 0xFFFFFF, darkA: 0.70)
+    static let text2 = dynamicA(light: 0x241640, lightA: 0.88, dark: 0xFFFFFF, darkA: 0.90, strong: 1)
+    static let text3 = dynamicA(light: 0x241640, lightA: 0.80, dark: 0xFFFFFF, darkA: 0.82, strong: 1)
 
     // MARK: - Surfaces (translucent washes on the canvas — no opaque panels)
 
@@ -116,8 +121,8 @@ enum Theme {
     /// Wells (inputs, code, chips) recess: darker in light, faint white in dark.
     static let inset = dynamicA(light: 0x3A2A5E, lightA: 0.063, dark: 0xFFFFFF, darkA: 0.04)
     /// Soft edges where an edge is unavoidable (cards use shadow depth instead).
-    static let line = dynamicA(light: 0xFFFFFF, lightA: 0.40, dark: 0xFFFFFF, darkA: 0.08)
-    static let lineStrong = dynamicA(light: 0xFFFFFF, lightA: 0.60, dark: 0xFFFFFF, darkA: 0.15)
+    static let line = dynamicA(light: 0xFFFFFF, lightA: 0.40, dark: 0xFFFFFF, darkA: 0.08, strong: 0.55)
+    static let lineStrong = dynamicA(light: 0xFFFFFF, lightA: 0.60, dark: 0xFFFFFF, darkA: 0.15, strong: 0.75)
 
     // MARK: - Accent
 
@@ -130,8 +135,8 @@ enum Theme {
 
     // MARK: - Metric hues (data kinds, not states)
 
-    static let cpu = dynamic(light: 0x14458F, dark: 0x93C0FF)
-    static let memory = dynamic(light: 0x4A2E9E, dark: 0xC3B0FF)
+    static let cpu = dynamic(light: 0x103B7A, dark: 0xA9CDFF)
+    static let memory = dynamic(light: 0x432A90, dark: 0xD0C1FF)
 
     // MARK: - Semantic
 
@@ -139,15 +144,28 @@ enum Theme {
     // five different canvases in two schemes, and a status that shares its
     // canvas's hue is where that fails: amber warnings on the amber cluster
     // rendered as a pale olive you could not read, and green on mint did the
-    // same. Every value here clears 4.5:1 against the hardest point of all five
-    // canvases in both schemes — the light ones were between 2.9 and 3.6 before,
-    // which is why they looked washed out.
-    static let ok = dynamic(light: 0x0A5233, dark: 0x7CEFB4)
-    static let warn = dynamic(light: 0x6B4708, dark: 0xF7CE78)
-    static let bad = dynamic(light: 0x8E2119, dark: 0xFF9089)
+    // same. Each clears 4.5:1 at every point of all ten canvases in both schemes,
+    // on a card and on its own badge: `ContrastTests` measures it.
+    static let ok = dynamic(light: 0x06422A, dark: 0x8CF3BF)
+    static let warn = dynamic(light: 0x553804, dark: 0xFAD583)
+    static let bad = dynamic(light: 0x7A1811, dark: 0xFFB6AF)
 
-    /// Soft backgrounds behind pills and badges: the hue at chip opacity.
+    /// A soft fill of a hue: a highlighted row, a focused field.
     static func soft(_ color: Color) -> Color { color.opacity(0.14) }
+
+    /// The ground under words of a status colour. In the dark it is a deep shade
+    /// of that colour: a light wash of it brought the two closer together.
+    static func badge(_ color: Color) -> Color {
+        Color(nsColor: NSColor(name: nil) { appearance in
+            var hue = NSColor.gray
+            appearance.performAsCurrentDrawingAppearance {
+                hue = NSColor(color).usingColorSpace(.sRGB) ?? .gray
+            }
+            guard appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua else { return hue.withAlphaComponent(0.14) }
+            return NSColor(srgbRed: hue.redComponent * 0.3, green: hue.greenComponent * 0.3,
+                           blue: hue.blueComponent * 0.3, alpha: 0.5)
+        })
+    }
 
     // MARK: - Module identity hues (the sidebar + wash system)
 
@@ -170,6 +188,11 @@ enum Theme {
 
     // MARK: - Glass recipes
 
+    /// What glass becomes while the Mac's Reduce Transparency is on.
+    static func solid(_ scheme: ColorScheme) -> Color {
+        scheme == .dark ? Color(hex: 0x1C2438) : Color(hex: 0xEEF0F7)
+    }
+
     /// Luminous popover glass (dialogs, palette, menus, toasts): frosted
     /// material lifted by a white veil so the panel reads *brighter* than the
     /// world behind it, with a lit top edge. Matches the prototype's
@@ -177,15 +200,16 @@ enum Theme {
     struct PopGlass: ViewModifier {
         var radius: CGFloat = 22
         @Environment(\.colorScheme) private var scheme
+        @Environment(\.accessibilityReduceTransparency) private var solid
         func body(content: Content) -> some View {
             content
                 .background {
                     RoundedRectangle(cornerRadius: radius, style: .continuous)
-                        .fill(.clear)
-                        .background(LiveMaterial().clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous)))
+                        .fill(solid ? Theme.solid(scheme) : .clear)
+                        .background(LiveMaterial().opacity(solid ? 0 : 1).clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous)))
                         .overlay(
                             RoundedRectangle(cornerRadius: radius, style: .continuous)
-                                .fill(Color.white.opacity(scheme == .dark ? 0.11 : 0.55))
+                                .fill(Color.white.opacity(solid ? 0 : scheme == .dark ? 0.11 : 0.55))
                         )
                         .overlay(
                             RoundedRectangle(cornerRadius: radius, style: .continuous)
@@ -201,12 +225,13 @@ enum Theme {
     struct FloatGlassShape<S: Shape>: ViewModifier {
         let shape: S
         @Environment(\.colorScheme) private var scheme
+        @Environment(\.accessibilityReduceTransparency) private var solid
         func body(content: Content) -> some View {
             content
                 .background {
                     shape
-                        .fill(.clear)
-                        .background(LiveMaterial().clipShape(shape))
+                        .fill(solid ? Theme.solid(scheme) : .clear)
+                        .background(LiveMaterial().opacity(solid ? 0 : 1).clipShape(shape))
                         .overlay(
                             shape.fill(scheme == .dark
                                        ? Color.black.opacity(0.24)
@@ -220,12 +245,13 @@ enum Theme {
     struct FloatGlass: ViewModifier {
         var radius: CGFloat = 16
         @Environment(\.colorScheme) private var scheme
+        @Environment(\.accessibilityReduceTransparency) private var solid
         func body(content: Content) -> some View {
             content
                 .background {
                     RoundedRectangle(cornerRadius: radius, style: .continuous)
-                        .fill(.clear)
-                        .background(LiveMaterial().clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous)))
+                        .fill(solid ? Theme.solid(scheme) : .clear)
+                        .background(LiveMaterial().opacity(solid ? 0 : 1).clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous)))
                         .overlay(
                             // Neutral, never a hue of its own: a violet veil
                             // sat wrong on every canvas that wasn't violet.
@@ -314,7 +340,7 @@ enum Theme {
                 .fixedSize()
                 .foregroundStyle(Theme.bad)
                 .padding(.horizontal, 14).padding(.vertical, 6)
-                .background(Capsule().fill(Theme.bad.opacity(0.14)))
+                .background(Capsule().fill(Theme.badge(Theme.bad)))
                 .scaleEffect(configuration.isPressed ? 0.97 : 1)
                 // A disabled pill must look it: these styles never read
                 // isEnabled, so Apply/Run/Export looked live while dead.
@@ -387,11 +413,11 @@ enum Theme {
         func accent(_ scheme: ColorScheme) -> Color {
             let dark = scheme == .dark
             switch self {
-            case .ocean:  return Color(hex: dark ? 0x62B6FF : 0x1466C4)
-            case .violet: return Color(hex: dark ? 0xE24BE0 : 0xA32BC9)
-            case .mint:   return Color(hex: dark ? 0x5BF0CB : 0x0B8F72)
-            case .amber:  return Color(hex: dark ? 0xFFC969 : 0xA96F0C)
-            case .rose:   return Color(hex: dark ? 0xFF7BA4 : 0xBC2C55)
+            case .ocean:  return Color(hex: dark ? 0x7CC3FF : 0x0F55A8)
+            case .violet: return Color(hex: dark ? 0xF27CF0 : 0x8E1FB2)
+            case .mint:   return Color(hex: dark ? 0x5BF0CB : 0x066650)
+            case .amber:  return Color(hex: dark ? 0xFFC969 : 0x7A4E07)
+            case .rose:   return Color(hex: dark ? 0xFF94B5 : 0xA31F45)
             }
         }
 
@@ -463,15 +489,17 @@ enum Theme {
         dynamicA(light: light, lightA: 1, dark: dark, darkA: 1)
     }
 
-    private static func dynamicA(light: UInt32, lightA: CGFloat, dark: UInt32, darkA: CGFloat) -> Color {
+    /// `strong` is the opacity while the Mac's Increase Contrast is on.
+    private static func dynamicA(light: UInt32, lightA: CGFloat, dark: UInt32, darkA: CGFloat, strong: CGFloat? = nil) -> Color {
         Color(nsColor: NSColor(name: nil) { appearance in
             let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
             let hex = isDark ? dark : light
+            let isStrong = NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
             return NSColor(
                 red: CGFloat((hex >> 16) & 0xFF) / 255,
                 green: CGFloat((hex >> 8) & 0xFF) / 255,
                 blue: CGFloat(hex & 0xFF) / 255,
-                alpha: isDark ? darkA : lightA
+                alpha: isStrong ? (strong ?? (isDark ? darkA : lightA)) : isDark ? darkA : lightA
             )
         })
     }

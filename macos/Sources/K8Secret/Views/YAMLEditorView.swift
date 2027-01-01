@@ -37,7 +37,7 @@ struct YAMLEditorView: View {
                             .foregroundStyle(Theme.warn)
                             .padding(.horizontal, 7)
                             .padding(.vertical, 2)
-                            .background(Theme.soft(Theme.warn), in: Capsule())
+                            .background(Theme.badge(Theme.warn), in: Capsule())
                     }
                 }
 
@@ -52,7 +52,6 @@ struct YAMLEditorView: View {
                 // answers that dialog rather than re-asking.
                 Button("Close") { state.requestCloseYAMLEditor() }
                     .buttonStyle(Theme.SoftPill())
-                    .focusEffectDisabled()
                     .modifier(CancelShortcutIf(enabled: state.confirmAction == nil))
 
                 if hasEdits {

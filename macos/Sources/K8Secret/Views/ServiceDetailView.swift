@@ -108,7 +108,7 @@ struct ServiceDetailView: View {
         .foregroundStyle(Theme.text2)
         .padding(.horizontal, 8)
         .padding(.vertical, 3)
-        .background(Theme.soft(Theme.text2), in: Capsule())
+        .background(Theme.badge(Theme.text2), in: Capsule())
         .fixedSize()
 
         Label("\(svc.ports.count) port\(svc.ports.count == 1 ? "" : "s")", systemImage: "arrow.left.arrow.right")

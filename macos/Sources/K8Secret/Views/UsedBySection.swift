@@ -113,7 +113,7 @@ struct NoticeBar<Actions: View>: View {
         }
         .padding(.horizontal, DetailMetrics.edge)
         .padding(.vertical, 12)
-        .background(Theme.soft(color))
+        .background(Theme.badge(color))
         .overlay(alignment: .bottom) { Theme.line.frame(height: 1) }
     }
 }

@@ -93,7 +93,7 @@ struct LostConnectionBar: View {
         }
         .padding(.horizontal, 18)
         .padding(.vertical, 8)
-        .background(Theme.soft(Theme.warn))
+        .background(Theme.badge(Theme.warn))
         .overlay(alignment: .bottom) { Theme.line.frame(height: 1) }
         .accessibilityElement(children: .contain)
     }

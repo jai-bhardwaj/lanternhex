@@ -191,7 +191,7 @@ struct PodDetailView: View {
         .foregroundStyle(color)
         .padding(.horizontal, 8)
         .padding(.vertical, 3)
-        .background(color.opacity(0.12), in: Capsule())
+        .background(Theme.badge(color), in: Capsule())
     }
 
     /// The prototype's stat-card row: the numbers that matter, big, first.
@@ -276,7 +276,7 @@ struct PodDetailView: View {
             .foregroundStyle(info.1)
             .padding(.horizontal, 8)
             .padding(.vertical, 3)
-            .background(info.1.opacity(0.12), in: RoundedRectangle(cornerRadius: 6))
+            .background(Theme.badge(info.1), in: RoundedRectangle(cornerRadius: 6))
     }
 
     private func containerStateInfo(_ c: ContainerInfo) -> (String, Color) {

@@ -355,7 +355,7 @@ struct SecretDetailView: View {
             .foregroundStyle(color)
             .padding(.horizontal, 6)
             .padding(.vertical, 2)
-            .background(color.opacity(0.12), in: RoundedRectangle(cornerRadius: 6))
+            .background(Theme.badge(color), in: RoundedRectangle(cornerRadius: 6))
     }
 }
 

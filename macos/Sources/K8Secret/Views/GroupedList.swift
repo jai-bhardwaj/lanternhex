@@ -28,6 +28,7 @@ struct ResourceRows<Item: Identifiable & Equatable, Row: View>: View where Item.
                 }
                 .vnextRow(isSelected: selection?.id == item.id, hoverKey: star == nil ? name(item) : nil)
                 .onTapGesture { selection = item }
+                .background { if item.id == groups.first?.items.first?.id { TracklessScrollBar() } }
                 .resourceListRow()
             }
         }

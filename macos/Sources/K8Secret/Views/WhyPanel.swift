@@ -73,7 +73,7 @@ struct WhyPanel: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.soft(Theme.bad), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .background(Theme.badge(Theme.bad), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Theme.bad.opacity(0.35), lineWidth: 1))
         .task(id: deployment.map(state.rolloutsKey)) {
             if let deployment { await state.loadRolloutsIfNew(of: deployment) }

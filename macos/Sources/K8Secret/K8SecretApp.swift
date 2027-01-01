@@ -124,7 +124,7 @@ struct K8SecretApp: App {
 
                 Divider()
 
-                Button("Check for Updates...") {
+                Button("Check for Updates…") {
                     Task {
                         await UpdateChecker.shared.checkForUpdates()
                         UpdateChecker.shared.requestSheet()

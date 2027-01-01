@@ -145,6 +145,7 @@ struct OverviewView: View {
                 .foregroundStyle(Theme.text)
                 .fixedSize(horizontal: false, vertical: true)
                 .rowPart("verdict")
+                .accessibilityAddTraits(.isHeader)
             Text(unknownReason ?? "\(podsRunning) of \(pods.count) pods and \(depsReady) of \(deps.filter { $0.replicas > 0 }.count) deployments are where they should be.")
                 .font(.system(size: 14))
                 .foregroundStyle(Theme.text2)
@@ -462,7 +463,7 @@ struct OverviewView: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 7)
-        .background(Theme.soft(item.color), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .background(Theme.badge(item.color), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(item.color.opacity(0.35), lineWidth: 1))
     }
 

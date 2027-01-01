@@ -37,6 +37,7 @@ struct DetailHeader<Status: View, Actions: View>: View {
                 .kerning(-0.25)
                 .foregroundStyle(Theme.text)
                 .detailName(name)
+                .accessibilityAddTraits(.isHeader)
                 .rowPart("name")
             FlowLine(spacing: 12) { status }
                 .rowPart("status")

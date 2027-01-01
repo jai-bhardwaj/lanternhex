@@ -97,9 +97,9 @@ struct ClusterCommands: Commands {
             if let state, state.availableContexts.count > 1 {
                 Divider()
                 ForEach(Array(state.availableContexts.prefix(9).enumerated()), id: \.element) { index, ctx in
-                    Button(ctx == state.context ? "\(ctx)  ✓" : ctx) {
-                        Task { await state.switchContext(ctx) }
-                    }
+                    // A toggle carries the menu's own check mark, which VoiceOver reads.
+                    Toggle(ctx, isOn: Binding(get: { ctx == state.context },
+                                              set: { _ in Task { await state.switchContext(ctx) } }))
                     .keyboardShortcut(KeyEquivalent(Character(String(index + 1))), modifiers: [.control, .command])
                 }
             }

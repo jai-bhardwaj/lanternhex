@@ -215,7 +215,7 @@ struct RowStatus: View {
             .foregroundStyle(isWell ? Theme.text2 : color)
             .padding(.horizontal, isWell ? 0 : 7)
             .padding(.vertical, 1.5)
-            .background(isWell ? .clear : Theme.soft(color), in: Capsule())
+            .background(isWell ? .clear : Theme.badge(color), in: Capsule())
             .rowPart("status")
             // "Succeeded", "Suspended" and "CrashLoop" are the longest that fit.
             .tip(text.count > 9 ? text : "")

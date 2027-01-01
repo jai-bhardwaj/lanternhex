@@ -134,7 +134,7 @@ private struct ForwardBox: ViewModifier {
             .foregroundStyle(color)
             .padding(.horizontal, 10)
             .frame(height: 28)
-            .background(color.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
+            .background(Theme.badge(color), in: RoundedRectangle(cornerRadius: 8))
             .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(color.opacity(0.25), lineWidth: 1))
             .contentShape(RoundedRectangle(cornerRadius: 8))
     }

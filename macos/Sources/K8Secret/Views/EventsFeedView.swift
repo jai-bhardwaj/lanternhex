@@ -49,6 +49,7 @@ struct EventsFeedView: View {
                 List(shown) { event in
                     EventFeedRow(event: event)
                         .resourceListRow()
+                        .background { if event.id == shown.first?.id { TracklessScrollBar() } }
                 }
                 .listStyle(.plain)
                 .scrollContentBackground(.hidden)

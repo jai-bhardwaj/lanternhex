@@ -53,7 +53,7 @@ struct DisconnectedView: View {
                     .padding(.horizontal, 14)
                     .padding(.vertical, 10)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Theme.soft(Theme.bad), in: RoundedRectangle(cornerRadius: 9))
+                    .background(Theme.badge(Theme.bad), in: RoundedRectangle(cornerRadius: 9))
                     .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(Theme.bad, lineWidth: 1))
                     .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)

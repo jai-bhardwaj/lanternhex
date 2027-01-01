@@ -2627,7 +2627,7 @@ final class AppState {
         stopRolloutPolling()
         rollingOut = true
         rolloutDeploymentId = deploymentId
-        rolloutProgress = "Waiting for rollout to begin..."
+        rolloutProgress = "Waiting for rollout to begin…"
 
         // Extract namespace and name from the id (format: "ns/name")
         let parts = deploymentId.split(separator: "/")
@@ -2726,7 +2726,7 @@ final class AppState {
                 }
 
                 if tick == 59 {
-                    self.rolloutProgress = "Rollout still in progress..."
+                    self.rolloutProgress = "Rollout still in progress…"
                     self.showToast("Rollout is taking longer than expected", isError: false)
                 }
 
