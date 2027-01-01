@@ -44,7 +44,9 @@ final class PicturesTests: FakeClusterTestCase {
         window.isReleasedWhenClosed = false
         window.titlebarAppearsTransparent = true
         window.titleVisibility = .hidden
-        window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+        // As Settings does it: for the whole app, not for one window.
+        NSApplication.shared.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+        window.appearance = NSApplication.shared.appearance
         let host = NSHostingController(rootView: (root ?? AnyView(ContentView())).environment(state).environment(\.rowPartMeter, meter).tooltipHost()
             .frame(minWidth: 420, maxWidth: .infinity, minHeight: 400, maxHeight: .infinity))
         host.sceneBridgingOptions = .all

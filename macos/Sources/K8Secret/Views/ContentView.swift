@@ -1817,6 +1817,8 @@ struct ToastView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
                 .font(.system(size: 13.5))
+                // From the same place as the ground under it, so the two can't differ.
+                .foregroundStyle(Theme.text(scheme))
                 .padding(.leading, 12)
                 .padding(.trailing, onClose == nil ? 12 : 4)
                 .padding(.vertical, 10)
@@ -1837,8 +1839,7 @@ struct ToastView: View {
         .fixedSize(horizontal: false, vertical: true)
         .background {
             // Solid, and coloured by hand: this subtree renders detached (see
-            // `scheme` above), and glass here took the other mode's grey, with
-            // white words on it.
+            // `scheme` above), where glass can take the other mode's grey.
             RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .fill(Theme.solid(scheme))
                 .overlay(
